@@ -51,6 +51,14 @@ button:disabled{opacity:.45;cursor:default}
 .frame{aspect-ratio:16/9;width:100%;border-radius:10px;background:#000 center/cover no-repeat;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
 .frame{position:relative;overflow:hidden}
 .frame iframe{position:absolute;left:0;top:-30%;width:100%;height:160%;border:0;pointer-events:none} /* recorta el título que YouTube pinta arriba */
+.clap{width:min(340px,86%);margin:4px auto 12px;animation:clapDrop .5s cubic-bezier(.2,1.4,.4,1) both}
+.clap-top{height:28px;border-radius:6px 6px 0 0;background:repeating-linear-gradient(-45deg,var(--text) 0 18px,#0a0a0a 18px 36px);transform-origin:left bottom;animation:clapHit .9s .45s ease-in both}
+.clap-body{background:#0a0a0a;border:2px solid var(--text);border-top:0;border-radius:0 0 8px 8px;padding:12px 16px;display:flex;flex-direction:column;gap:2px}
+.clap-body small{color:var(--muted);letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+.clap-body strong{font-family:var(--display);font-weight:400;font-size:40px;line-height:1.05;color:var(--amber);letter-spacing:.04em;overflow-wrap:anywhere;animation:clapPop .45s 1.2s both}
+@keyframes clapDrop{from{transform:translateY(-70px) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes clapHit{0%,55%{transform:rotate(-28deg)}75%{transform:rotate(0)}86%{transform:rotate(-7deg)}100%{transform:rotate(0)}}
+@keyframes clapPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12);opacity:1}100%{transform:none;opacity:1}}
 .answer{font-family:var(--display);font-size:30px;color:var(--amber);letter-spacing:.04em}
 /* Pantalla grande (tele, portátil): fotograma a la izquierda, controles a la derecha */
 @media (min-width:900px){
@@ -118,8 +126,8 @@ footer{font-size:12px;color:var(--muted);text-align:center}
     </div>
     <label>Puntuación
       <select id="scoring">
+        <option value="auto">Automática, editable con + y − en el marcador</option>
         <option value="manual">Manual: vosotros sumáis en el marcador</option>
-        <option value="auto">Automática: el juego suma los puntos</option>
       </select>
     </label>
     <label>Jugadores o equipos (separados por comas, de 1 a 6)
@@ -127,7 +135,7 @@ footer{font-size:12px;color:var(--muted);text-align:center}
     </label>
     <details>
       <summary>Cómo se juega</summary>
-      <p class="muted" style="margin-top:8px">Ves un fotograma y tienes dos intentos para decir la película: 3 puntos si aciertas a la primera vista, 2 si antes abres el plano (modo recorte) y 1 si pides la moviola, que enseña más fotogramas durante 5 segundos. Después, aciertes o no, colocas la película en tu línea de tiempo por año de estreno: si encaja, sumas 2 puntos extra y te la quedas. Gana quien tenga más puntos al acabar las rondas. Con puntuación manual el juego solo dice si se acierta y vosotros sumáis con los botones + y − del marcador, según vuestras reglas; en automática esos botones sirven para corregir.</p>
+      <p class="muted" style="margin-top:8px">Ves un fotograma y tienes dos intentos para decir la película: 3 puntos si aciertas a la primera vista, 2 si antes abres el plano (modo recorte) y 1 si pides la moviola, que enseña más fotogramas durante 5 segundos. Si fallas pero dices otra película de la misma saga, te llevas 1 punto de saga. Después, aciertes o no, colocas la película en tu línea de tiempo por año de estreno: si encaja, sumas 2 puntos extra y te la quedas. Gana quien tenga más puntos al acabar las rondas. Con puntuación manual el juego solo dice si se acierta y vosotros sumáis con los botones + y − del marcador, según vuestras reglas; en automática esos botones sirven para corregir.</p>
     </details>
     <p id="setupError" class="error" hidden></p>
     <button id="startBtn">Empezar</button>
@@ -156,7 +164,8 @@ footer{font-size:12px;color:var(--muted);text-align:center}
           <button id="showAnsBtn" style="width:100%;margin-top:8px">Ver respuesta</button>
           <div id="judgeBox" hidden>
             <p class="answer" id="ansTitle"></p>
-            <div class="row"><button id="rightBtn">Acertó</button><button id="wrongBtn" class="ghost">Falló</button></div>
+            <p class="muted" id="ansSaga"></p>
+            <div class="row"><button id="rightBtn">Acertó</button><button id="sagaBtn" class="ghost">Solo la saga</button><button id="wrongBtn" class="ghost">Falló</button></div>
           </div>
         </div>
         <p id="guessMsg" class="muted"></p>
@@ -168,9 +177,12 @@ footer{font-size:12px;color:var(--muted);text-align:center}
       </div>
 
       <div id="passBox" hidden>
-        <h2 id="passMsg"></h2>
-        <p class="muted">Que nadie más mire la pantalla hasta que esté listo.</p>
-        <button id="readyBtn" style="margin-top:12px;width:100%">Estoy listo</button>
+        <div class="clap" id="clap">
+          <div class="clap-top"></div>
+          <div class="clap-body"><small id="clapTake"></small><strong id="clapName"></strong></div>
+        </div>
+        <p class="muted" id="passMsg"></p>
+        <button id="readyBtn" style="margin-top:12px;width:100%">¡Acción!</button>
       </div>
 
       <div id="placeBox" hidden>
@@ -212,7 +224,7 @@ footer{font-size:12px;color:var(--muted);text-align:center}
 const $ = id => document.getElementById(id);
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
-const POINTS = { clean: 3, opened: 2, hinted: 1, placed: 2 };
+const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, placed: 2 };
 const P = t => S.manual ? '' : t; // textos de puntos: solo en puntuación automática
 const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -286,9 +298,11 @@ async function draw() {
 // Fotogramas sin texto (los que llevan idioma suelen incluir el título)
 async function loadFrames(movie) {
   let paths = [];
-  try {
-    const d = await tmdb('/movie/' + movie.id + '/images', { include_image_language: 'null' });
-    paths = (d.backdrops || []).filter(b => !b.iso_639_1).map(b => b.file_path);
+  try { // una sola llamada: ficha (para la saga) e imágenes
+    const d = await tmdb('/movie/' + movie.id, { language: 'es-ES', append_to_response: 'images', include_image_language: 'null' });
+    paths = ((d.images || {}).backdrops || []).filter(b => !b.iso_639_1).map(b => b.file_path);
+    const col = d.belongs_to_collection;
+    movie.saga = col ? { id: col.id, name: col.name } : null;
   } catch (e) { /* si falla, usamos el fotograma principal */ }
   // El fotograma principal de TMDB suele ser el más icónico: lo evitamos si hay alternativas
   const alt = paths.filter(p => p !== movie.backdrop);
@@ -388,8 +402,16 @@ $('guess').addEventListener('input', () => {
   }, 300);
 });
 
-function answer(id, title) {
+// Fallo definitivo: si antes dijo otra película de la misma saga, se lleva el punto de saga
+function miss(msg) {
   const c = S.cur;
+  c.guessPts = c.sagaHit ? POINTS.saga : 0;
+  toPlace(msg + (c.sagaHit ? ' Acertó la saga (' + c.movie.saga.name + ').' + P(' +' + POINTS.saga + ' punto.') : ''), c.sagaHit ? 'good' : 'bad');
+}
+
+async function answer(id, title) {
+  const c = S.cur;
+  if (c.busy) return;
   $('sugg').textContent = '';
   const t = norm(title); // mismo título cuenta como acierto (remakes, ediciones duplicadas)
   if (id === c.movie.id || t === norm(c.movie.title) || t === norm(c.movie.original)) {
@@ -397,9 +419,19 @@ function answer(id, title) {
     return toPlace('¡Correcto!' + P(' +' + c.guessPts + ' puntos.'), 'good');
   }
   c.tries++;
-  if (c.tries >= 2) return toPlace('No era «' + title + '».' + P(' Te quedas sin puntos por adivinar.'), 'bad');
+  let sameSaga = false;
+  if (c.movie.saga) { // ¿la película dicha es de la misma saga?
+    c.busy = true;
+    try { const d = await tmdb('/movie/' + id, { language: 'es-ES' }); sameSaga = !!d.belongs_to_collection && d.belongs_to_collection.id === c.movie.saga.id; } catch (e) {}
+    c.busy = false;
+    if (S.cur !== c) return;
+    if (sameSaga) c.sagaHit = true;
+  }
+  if (c.tries >= 2) return miss('No era «' + title + '».');
   $('guess').value = '';
-  $('guessMsg').textContent = 'No es «' + title + '». Te queda un intento' + (c.hintUsed ? '.' : '; puedes ver la pista antes.');
+  $('guessMsg').textContent = sameSaga
+    ? 'Casi: «' + title + '» es de la misma saga, pero no es esta.' + P(' Punto de saga asegurado.') + ' Te queda un intento para la película exacta.'
+    : 'No es «' + title + '». Te queda un intento' + (c.hintUsed ? '.' : '; puedes ver la pista antes.');
 }
 
 // Tráiler: 5 segundos sin sonido desde un punto al azar. Devuelve false si no se puede y hay que usar fotogramas.
@@ -454,11 +486,15 @@ function endHint(c) {
 // Respuesta en voz alta: se enseña el título (no el año) y el grupo decide
 $('showAnsBtn').addEventListener('click', () => {
   $('ansTitle').textContent = S.cur.movie.title;
+  const saga = S.cur.movie.saga;
+  $('ansSaga').textContent = saga ? 'Saga: ' + saga.name : '';
+  $('sagaBtn').hidden = !saga;
   $('showAnsBtn').hidden = true; $('judgeBox').hidden = false;
   $('hintBtn').disabled = true; $('openBtn').disabled = true;
 });
 $('rightBtn').addEventListener('click', () => answer(S.cur.movie.id, S.cur.movie.title));
-$('wrongBtn').addEventListener('click', () => toPlace('No acertó la película.', 'bad'));
+$('wrongBtn').addEventListener('click', () => miss('No acertó la película.'));
+$('sagaBtn').addEventListener('click', () => { S.cur.sagaHit = true; miss('No acertó la película.'); });
 
 if (document.documentElement.requestFullscreen) {
   $('fsBtn').hidden = false;
@@ -474,7 +510,7 @@ $('openBtn').addEventListener('click', () => {
   if (!S.cur.hintUsed) $('guessMsg').textContent = 'Plano abierto.' + P(' Acertar ahora vale ' + POINTS.opened + ' puntos.');
 });
 
-$('giveUpBtn').addEventListener('click', () => toPlace(S.aloud && $('judgeBox').hidden ? 'La película era «' + S.cur.movie.title + '».' :'No acertó la película.', 'bad'));
+$('giveUpBtn').addEventListener('click', () => miss(S.aloud && $('judgeBox').hidden ? 'La película era «' + S.cur.movie.title + '».' : 'No acertó la película.'));
 
 function toPlace(msg, cls) {
   const p = S.players[S.turn % S.players.length];
@@ -510,7 +546,7 @@ function place(i) {
   $('poster').src = c.movie.poster ? IMG + 'w185' + c.movie.poster : '';
   $('poster').hidden = !c.movie.poster;
   $('revTitle').textContent = c.movie.title;
-  $('revYear').textContent = 'Estrenada en ' + y;
+  $('revYear').textContent = 'Estrenada en ' + y + (c.movie.saga ? ' · ' + c.movie.saga.name : '');
   $('revGuess').textContent = c.guessMsg; $('revGuess').className = c.guessCls;
   $('revPlace').textContent = ok ? 'Bien colocada:' + P(' +' + POINTS.placed + ' puntos y') + ' se queda en tu línea de tiempo.' : 'Mal colocada: no entra en tu línea de tiempo.';
   $('revPlace').className = ok ? 'good' : 'bad';
@@ -527,8 +563,12 @@ $('nextBtn').addEventListener('click', () => {
   if (S.players.length < 2) return startTurn();
   S.cur = null; renderHud();
   $('frame').style.backgroundImage = 'none'; $('frame').textContent = 'Esperando al siguiente jugador';
-  $('passMsg').textContent = 'Pásale el móvil a ' + S.players[S.turn % S.players.length].name;
+  const next = S.players[S.turn % S.players.length].name;
+  $('clapTake').textContent = 'Escena ' + (S.turn + 1) + ' · le toca a';
+  $('clapName').textContent = next;
+  $('passMsg').textContent = 'Que solo mire ' + next + ' hasta que diga acción.';
   show('pass');
+  const clap = $('clap'); clap.style.display = 'none'; void clap.offsetWidth; clap.style.display = ''; // reinicia la animación
 });
 $('readyBtn').addEventListener('click', startTurn);
 $('retryBtn').addEventListener('click', startTurn);
