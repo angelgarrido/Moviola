@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moviola</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Sala de cine a oscuras: azul tinta, luz de proyector ámbar, rojo butaca. Una columna, pensada para móvil. */
+:root{
+  color-scheme:dark;
+  --ink:#0d1420; --panel:#172233; --line:#2a3a52;
+  --text:#eef2f7; --muted:#8fa0b8;
+  --amber:#f2b441; --red:#d8473d; --ok:#4fbf8b;
+  --display:"Bebas Neue","Arial Narrow",Impact,sans-serif;
+  --body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--ink);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.45}
+main{max-width:560px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--display);font-weight:400;letter-spacing:.04em;margin:0;text-wrap:balance}
+h1{font-size:44px;color:var(--amber);line-height:1}
+h2{font-size:28px}
+p{margin:0}
+.muted{color:var(--muted);font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{font-size:14px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+input,select{font:inherit;color:var(--text);background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;width:100%}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:13px 16px;cursor:pointer;color:var(--ink);background:var(--amber)}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+button.slot{background:transparent;color:var(--amber);border:1px dashed var(--amber);padding:9px;font-weight:500}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 140px;min-width:0}
+.error{color:var(--red);font-size:14px}
+.hud{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.hud .turn{font-family:var(--display);font-size:26px;letter-spacing:.04em}
+.scores{display:flex;gap:8px;flex-wrap:wrap}
+.scores{flex-direction:column}
+.sb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.sb.on{border-color:var(--amber)}
+.sb .n{flex:1;min-width:0;overflow-wrap:anywhere}
+.sb .n small{color:var(--muted);margin-left:6px}
+.sb strong{min-width:2.5ch;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}
+.sb button{padding:4px 14px;background:transparent;color:var(--text);border:1px solid var(--line)}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
+.chip.on{border-color:var(--amber);color:var(--amber)}
+.frame{aspect-ratio:16/9;width:100%;border-radius:10px;background:#000 center/cover no-repeat;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
+.frame{position:relative;overflow:hidden}
+.frame iframe{position:absolute;left:0;top:-30%;width:100%;height:160%;border:0;pointer-events:none} /* recorta el título que YouTube pinta arriba */
+.answer{font-family:var(--display);font-size:30px;color:var(--amber);letter-spacing:.04em}
+/* Pantalla grande (tele, portátil): fotograma a la izquierda, controles a la derecha */
+@media (min-width:900px){
+  main{max-width:1840px;padding:16px 32px 32px}
+  #setup,#end{max-width:560px;width:100%;margin:0 auto}
+  .play{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);column-gap:24px;align-items:start}
+  .play>*{grid-column:2}
+  .play>.frame{grid-column:1;grid-row:1/span 9}
+}
+@media (min-width:1500px){body{font-size:20px}.muted,.chip{font-size:16px}h2{font-size:36px}.hud .turn{font-size:34px}}
+.sugg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sugg button{width:100%;text-align:left;background:var(--ink);color:var(--text);border:1px solid var(--line);font-weight:500}
+.timeline{display:flex;flex-direction:column;gap:8px}
+.card{display:flex;gap:12px;align-items:center;background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.card .year{font-family:var(--display);font-size:26px;color:var(--amber);min-width:56px;font-variant-numeric:tabular-nums}
+.reveal{display:flex;gap:14px;align-items:flex-start}
+.reveal img{width:96px;border-radius:6px;flex:none}
+.good{color:var(--ok)} .bad{color:var(--red)}
+footer{font-size:12px;color:var(--muted);text-align:center}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Moviola</h1>
+    <p class="muted">Adivina la película por un fotograma y colócala en tu línea de tiempo.</p>
+  </header>
+
+  <!-- CONFIGURACIÓN -->
+  <section id="setup" class="panel">
+    <h2>Nueva partida</h2>
+    <label>Clave de la API de TMDB (se guarda solo en este navegador)
+      <input id="tmdbKey" type="password" autocomplete="off" placeholder="API Key v3 o token v4">
+    </label>
+    <p class="muted">Se consigue gratis en themoviedb.org → Ajustes → API.</p>
+    <label>Categoría
+      <select id="category"></select>
+    </label>
+    <div class="row">
+      <label>Dificultad
+        <select id="difficulty">
+          <option value="full">Fotograma completo</option>
+          <option value="zoom">Recorte ampliado (más difícil)</option>
+        </select>
+      </label>
+      <label>Rondas por jugador
+        <select id="rounds"><option>5</option><option selected>8</option><option>12</option></select>
+      </label>
+    </div>
+    <div class="row">
+      <label>Respuesta
+        <select id="answerMode">
+          <option value="type">Escribir el título</option>
+          <option value="aloud">En voz alta (ideal en la tele)</option>
+        </select>
+      </label>
+      <label>Pista de 5 segundos
+        <select id="hintMode">
+          <option value="frames">Ráfaga de fotogramas</option>
+          <option value="trailer">Trozo del tráiler (experimental)</option>
+        </select>
+      </label>
+    </div>
+    <label>Puntuación
+      <select id="scoring">
+        <option value="manual">Manual: vosotros sumáis en el marcador</option>
+        <option value="auto">Automática: el juego suma los puntos</option>
+      </select>
+    </label>
+    <label>Jugadores o equipos (separados por comas, de 1 a 6)
+      <input id="players" type="text" value="Jugador 1, Jugador 2">
+    </label>
+    <details>
+      <summary>Cómo se juega</summary>
+      <p class="muted" style="margin-top:8px">Ves un fotograma y tienes dos intentos para decir la película: 3 puntos si aciertas a la primera vista, 2 si antes abres el plano (modo recorte) y 1 si pides la moviola, que enseña más fotogramas durante 5 segundos. Después, aciertes o no, colocas la película en tu línea de tiempo por año de estreno: si encaja, sumas 2 puntos extra y te la quedas. Gana quien tenga más puntos al acabar las rondas. Con puntuación manual el juego solo dice si se acierta y vosotros sumáis con los botones + y − del marcador, según vuestras reglas; en automática esos botones sirven para corregir.</p>
+    </details>
+    <p id="setupError" class="error" hidden></p>
+    <button id="startBtn">Empezar</button>
+    <button id="fsBtn" class="ghost" hidden>Pantalla completa</button>
+  </section>
+
+  <!-- PARTIDA -->
+  <section id="game" hidden>
+    <div class="panel play">
+      <div class="hud">
+        <span class="turn" id="turnLabel"></span>
+        <span class="muted" id="roundLabel"></span>
+      </div>
+      <div class="scores" id="scores"></div>
+      <div class="frame" id="frame">Cargando fotograma…</div>
+
+      <div id="guessBox">
+        <div id="typeBox">
+          <label>¿Qué película es?
+            <input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista">
+          </label>
+          <ul class="sugg" id="sugg"></ul>
+        </div>
+        <div id="aloudBox" hidden>
+          <p>Di el título en voz alta y después comprueba la respuesta.</p>
+          <button id="showAnsBtn" style="width:100%;margin-top:8px">Ver respuesta</button>
+          <div id="judgeBox" hidden>
+            <p class="answer" id="ansTitle"></p>
+            <div class="row"><button id="rightBtn">Acertó</button><button id="wrongBtn" class="ghost">Falló</button></div>
+          </div>
+        </div>
+        <p id="guessMsg" class="muted"></p>
+        <div class="row">
+          <button id="openBtn" class="ghost" hidden>Abrir plano (valdrá 2 puntos)</button>
+          <button id="hintBtn" class="ghost">¡A la moviola! (pista de 5 s)</button>
+          <button id="giveUpBtn" class="ghost">No lo sé</button>
+        </div>
+      </div>
+
+      <div id="passBox" hidden>
+        <h2 id="passMsg"></h2>
+        <p class="muted">Que nadie más mire la pantalla hasta que esté listo.</p>
+        <button id="readyBtn" style="margin-top:12px;width:100%">Estoy listo</button>
+      </div>
+
+      <div id="placeBox" hidden>
+        <p id="placeMsg"></p>
+        <p class="muted">Extra: colócala en tu línea de tiempo según su año de estreno.</p>
+        <div class="timeline" id="timeline"></div>
+      </div>
+
+      <div id="revealBox" hidden>
+        <div class="reveal">
+          <img id="poster" alt="">
+          <div>
+            <h2 id="revTitle"></h2>
+            <p id="revYear" class="muted"></p>
+            <p id="revGuess"></p>
+            <p id="revPlace"></p>
+          </div>
+        </div>
+        <button id="nextBtn" style="margin-top:12px;width:100%">Siguiente turno</button>
+      </div>
+      <p id="gameError" class="error" hidden></p>
+      <button id="retryBtn" class="ghost" hidden>Reintentar con otra película</button>
+    </div>
+  </section>
+
+  <!-- FINAL -->
+  <section id="end" class="panel" hidden>
+    <h2>Fin de la partida</h2>
+    <div id="ranking" class="timeline"></div>
+    <h2>Líneas de tiempo</h2>
+    <div id="finalLines" class="timeline"></div>
+    <button id="againBtn">Jugar otra</button>
+  </section>
+
+  <footer>Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const API = 'https://api.themoviedb.org/3';
+const IMG = 'https://image.tmdb.org/t/p/';
+const POINTS = { clean: 3, opened: 2, hinted: 1, placed: 2 };
+const P = t => S.manual ? '' : t; // textos de puntos: solo en puntuación automática
+const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Categorías: [nombre, parámetros de /discover/movie, mínimo de votos para que sean películas conocidas]
+const CATEGORIES = [
+  ['Populares de siempre', {}],
+  ['En Netflix (España)', { with_watch_providers: 8, watch_region: 'ES' }],
+  ['En Disney+ (España)', { with_watch_providers: 337, watch_region: 'ES' }],
+  ['En Prime Video (España)', { with_watch_providers: 119, watch_region: 'ES' }],
+  ['Años 80', { 'primary_release_date.gte': '1980-01-01', 'primary_release_date.lte': '1989-12-31' }],
+  ['Años 90', { 'primary_release_date.gte': '1990-01-01', 'primary_release_date.lte': '1999-12-31' }],
+  ['Años 2000', { 'primary_release_date.gte': '2000-01-01', 'primary_release_date.lte': '2009-12-31' }],
+  ['Años 2010', { 'primary_release_date.gte': '2010-01-01', 'primary_release_date.lte': '2019-12-31' }],
+  ['Acción', { with_genres: 28 }], ['Aventura', { with_genres: 12 }],
+  ['Animación', { with_genres: 16 }], ['Comedia', { with_genres: 35 }],
+  ['Ciencia ficción', { with_genres: 878 }], ['Terror', { with_genres: 27 }],
+  ['Drama', { with_genres: 18 }], ['Romance', { with_genres: 10749 }],
+  ['Pixar', { with_companies: 3 }, 200], ['Marvel Studios', { with_companies: 420 }, 200],
+  ['Studio Ghibli', { with_companies: 10342 }, 200], ['Cine español', { with_origin_country: 'ES' }, 300],
+];
+CATEGORIES.forEach(([name], i) => $('category').add(new Option(name, i)));
+
+let key = '';
+try { key = localStorage.getItem('tmdbKey') || ''; } catch (e) {}
+$('tmdbKey').value = key;
+
+let S = null; // estado de la partida
+
+async function tmdb(path, params = {}) {
+  const u = new URL(API + path);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const headers = {};
+  if (key.length > 60) headers.Authorization = 'Bearer ' + key; // token v4
+  else u.searchParams.set('api_key', key);                      // clave v3
+  let r;
+  try { r = await fetch(u.toString(), { headers }); } // texto plano: algunos visores no aceptan un objeto URL
+  catch (e) { throw new Error('No se ha podido conectar con TMDB desde aquí. Si estás en la vista previa de una app, abre el archivo en el navegador (Safari o Chrome).'); }
+  if (r.status === 401) throw new Error('La clave de TMDB no es válida. Revísala e inténtalo de nuevo.');
+  if (!r.ok) throw new Error('TMDB ha respondido con el error ' + r.status + '. Prueba otra vez en un momento.');
+  return r.json();
+}
+
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const preload = src => new Promise(res => { const im = new Image(); im.onload = im.onerror = () => res(src); im.src = src; });
+
+// Rellena el mazo con películas conocidas de la categoría
+async function refillPool() {
+  const base = { language: 'es-ES', include_adult: false, sort_by: 'vote_count.desc', 'vote_count.gte': S.minVotes, ...S.filter };
+  if (!S.totalPages) {
+    const first = await tmdb('/discover/movie', { ...base, page: 1 });
+    S.totalPages = Math.min(first.total_pages || 1, 15);
+    S.pagesLeft = shuffle(Array.from({ length: S.totalPages }, (_, i) => i + 1));
+    if (!first.total_results) throw new Error('No hay películas suficientes en esta categoría.');
+  }
+  for (let n = 0; n < 2 && S.pagesLeft.length; n++) {
+    const data = await tmdb('/discover/movie', { ...base, page: S.pagesLeft.pop() });
+    for (const m of data.results || []) {
+      if (!m.backdrop_path || !m.release_date || S.seen.has(m.id)) continue;
+      S.seen.add(m.id);
+      S.pool.push({ id: m.id, title: m.title, original: m.original_title, year: +m.release_date.slice(0, 4), poster: m.poster_path, backdrop: m.backdrop_path });
+    }
+  }
+  shuffle(S.pool);
+}
+async function draw() {
+  if (S.pool.length < 2) await refillPool();
+  if (!S.pool.length) throw new Error('Se han acabado las películas de esta categoría.');
+  return S.pool.pop();
+}
+
+// Fotogramas sin texto (los que llevan idioma suelen incluir el título)
+async function loadFrames(movie) {
+  let paths = [];
+  try {
+    const d = await tmdb('/movie/' + movie.id + '/images', { include_image_language: 'null' });
+    paths = (d.backdrops || []).filter(b => !b.iso_639_1).map(b => b.file_path);
+  } catch (e) { /* si falla, usamos el fotograma principal */ }
+  // El fotograma principal de TMDB suele ser el más icónico: lo evitamos si hay alternativas
+  const alt = paths.filter(p => p !== movie.backdrop);
+  if (alt.length >= 2) paths = alt;
+  if (!paths.length) paths = [movie.backdrop];
+  shuffle(paths);
+  return { main: paths[0], extra: paths.slice(1, 6) };
+}
+
+function showFrame(path, full) {
+  const f = $('frame');
+  f.textContent = '';
+  f.style.backgroundImage = 'url(' + IMG + 'w1280' + path + ')';
+  if (S.zoom && !full && !S.cur.opened) {
+    f.style.backgroundSize = '260%';
+    f.style.backgroundPosition = S.cur.pos;
+  } else {
+    f.style.backgroundSize = 'cover';
+    f.style.backgroundPosition = 'center';
+  }
+}
+
+function renderHud() {
+  const p = S.players[S.turn % S.players.length];
+  $('turnLabel').textContent = 'Turno de ' + p.name;
+  $('roundLabel').textContent = 'Ronda ' + (Math.floor(S.turn / S.players.length) + 1) + ' de ' + S.rounds;
+  const box = $('scores');
+  box.textContent = '';
+  S.players.forEach(pl => {
+    const row = document.createElement('div'); row.className = 'sb' + (pl === p ? ' on' : '');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = pl.name;
+    const cards = document.createElement('small'); cards.textContent = pl.timeline.length + ' en su línea'; n.append(cards);
+    const sc = document.createElement('strong'); sc.textContent = pl.score;
+    const btn = (label, d, aria) => { const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-label', aria + ' a ' + pl.name);
+      b.addEventListener('click', () => { pl.score += d; renderHud(); }); return b; };
+    row.append(n, btn('−', -1, 'Quitar un punto'), sc, btn('+', 1, 'Sumar un punto'));
+    box.append(row);
+  });
+}
+
+function show(phase) {
+  $('guessBox').hidden = phase !== 'guess';
+  $('passBox').hidden = phase !== 'pass';
+  $('placeBox').hidden = phase !== 'place';
+  $('revealBox').hidden = phase !== 'reveal';
+}
+
+async function startTurn() {
+  $('gameError').hidden = true; $('retryBtn').hidden = true;
+  renderHud();
+  show('guess');
+  $('frame').style.backgroundImage = 'none';
+  $('frame').textContent = 'Cargando fotograma…';
+  $('guess').value = ''; $('sugg').textContent = ''; $('guessMsg').textContent = '';
+  $('hintBtn').disabled = false; $('guess').disabled = false;
+  $('typeBox').hidden = S.aloud; $('aloudBox').hidden = !S.aloud; $('judgeBox').hidden = true; $('showAnsBtn').hidden = false; $('showAnsBtn').disabled = false;
+  try {
+    const movie = await draw();
+    const frames = await loadFrames(movie);
+    S.cur = { movie, frames, hintUsed: false, opened: false, tries: 0, guessPts: 0,
+              pos: (15 + Math.random() * 70) + '% ' + (15 + Math.random() * 70) + '%' };
+    await preload(IMG + 'w1280' + frames.main);
+    showFrame(frames.main);
+    $('hintBtn').textContent = S.trailer || frames.extra.length ? '¡A la moviola! (pista de 5 s)' : '¡A la moviola! (imagen completa)';
+    $('hintBtn').hidden = !S.trailer && !frames.extra.length && !S.zoom;
+    $('openBtn').hidden = !S.zoom; $('openBtn').disabled = false;
+    $('openBtn').textContent = 'Abrir plano' + P(' (valdrá ' + POINTS.opened + ' puntos)');
+    if (!S.aloud) $('guess').focus();
+  } catch (e) { fail(e); $('retryBtn').hidden = false; }
+}
+
+function fail(e) {
+  $('gameError').textContent = e.message || 'Algo ha fallado al hablar con TMDB.';
+  $('gameError').hidden = false;
+}
+
+// Autocompletado de títulos
+let searchTimer = 0, searchSeq = 0;
+$('guess').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const q = $('guess').value.trim();
+  if (q.length < 2) { $('sugg').textContent = ''; return; }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const d = await tmdb('/search/movie', { query: q, language: 'es-ES', include_adult: false });
+      if (seq !== searchSeq) return;
+      const ul = $('sugg'); ul.textContent = '';
+      const shown = new Set();
+      (d.results || []).filter(m => { const k = norm(m.title); return k && !shown.has(k) && shown.add(k); }).slice(0, 5).forEach(m => {
+        const li = document.createElement('li'), b = document.createElement('button');
+        b.textContent = m.title; // sin año: sería una pista para la línea de tiempo
+        b.addEventListener('click', () => answer(m.id, m.title));
+        li.append(b); ul.append(li);
+      });
+    } catch (e) { fail(e); }
+  }, 300);
+});
+
+function answer(id, title) {
+  const c = S.cur;
+  $('sugg').textContent = '';
+  const t = norm(title); // mismo título cuenta como acierto (remakes, ediciones duplicadas)
+  if (id === c.movie.id || t === norm(c.movie.title) || t === norm(c.movie.original)) {
+    c.guessPts = c.hintUsed ? POINTS.hinted : c.opened ? POINTS.opened : POINTS.clean;
+    return toPlace('¡Correcto!' + P(' +' + c.guessPts + ' puntos.'), 'good');
+  }
+  c.tries++;
+  if (c.tries >= 2) return toPlace('No era «' + title + '».' + P(' Te quedas sin puntos por adivinar.'), 'bad');
+  $('guess').value = '';
+  $('guessMsg').textContent = 'No es «' + title + '». Te queda un intento' + (c.hintUsed ? '.' : '; puedes ver la pista antes.');
+}
+
+// Tráiler: 5 segundos sin sonido desde un punto al azar. Devuelve false si no se puede y hay que usar fotogramas.
+const TRAILER_MS = 5000;
+async function playTrailer(c) {
+  if (location.protocol === 'file:') return false; // YouTube no reproduce en páginas abiertas como archivo
+  let vid;
+  try {
+    const d = await tmdb('/movie/' + c.movie.id + '/videos', { language: 'es-ES', include_video_language: 'es,en,null' });
+    const yt = (d.results || []).filter(v => v.site === 'YouTube' && v.key);
+    vid = yt.find(v => v.type === 'Trailer') || yt.find(v => v.type === 'Teaser');
+  } catch (e) {}
+  if (!vid || S.cur !== c) return false;
+  const start = 20 + Math.floor(Math.random() * 60); // evita logos del principio y el rótulo final
+  const fr = document.createElement('iframe');
+  fr.allow = 'autoplay; encrypted-media';
+  fr.title = 'Pista de vídeo';
+  fr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(vid.key) + '?autoplay=1&mute=1&controls=0&disablekb=1&playsinline=1&rel=0&iv_load_policy=3&start=' + start;
+  const loaded = new Promise(r => { fr.addEventListener('load', r); setTimeout(r, 4000); });
+  $('frame').append(fr);
+  await loaded;
+  await new Promise(r => setTimeout(r, TRAILER_MS + 1200)); // margen para que arranque el vídeo
+  fr.remove();
+  return true;
+}
+
+// Pista: tráiler o ráfaga de hasta 5 fotogramas, 1 segundo cada uno
+$('hintBtn').addEventListener('click', async () => {
+  const c = S.cur;
+  c.hintUsed = true;
+  $('hintBtn').disabled = true; $('openBtn').disabled = true; $('guess').disabled = true; $('showAnsBtn').disabled = true;
+  $('guessMsg').textContent = 'Moviola en marcha…' + P(' Acertar ahora vale ' + POINTS.hinted + ' punto.');
+  if (S.trailer && await playTrailer(c)) return endHint(c);
+  if (S.cur !== c) return;
+  const list = c.frames.extra.length ? c.frames.extra : [c.frames.main];
+  await Promise.all(list.map(p => preload(IMG + 'w1280' + p)));
+  for (const p of list) {
+    if (S.cur !== c) break;
+    showFrame(p, true); // la pista siempre se ve a imagen completa
+    await new Promise(r => setTimeout(r, list.length === 1 ? 5000 : 1000));
+  }
+  endHint(c);
+});
+function endHint(c) {
+  if (S.cur !== c) return;
+  showFrame(c.frames.main);
+  $('guess').disabled = false; $('showAnsBtn').disabled = false;
+  if (!S.aloud) $('guess').focus();
+  $('guessMsg').textContent = 'Se acabó la pista.' + P(' Acertar ahora vale ' + POINTS.hinted + ' punto.');
+}
+
+// Respuesta en voz alta: se enseña el título (no el año) y el grupo decide
+$('showAnsBtn').addEventListener('click', () => {
+  $('ansTitle').textContent = S.cur.movie.title;
+  $('showAnsBtn').hidden = true; $('judgeBox').hidden = false;
+  $('hintBtn').disabled = true; $('openBtn').disabled = true;
+});
+$('rightBtn').addEventListener('click', () => answer(S.cur.movie.id, S.cur.movie.title));
+$('wrongBtn').addEventListener('click', () => toPlace('No acertó la película.', 'bad'));
+
+if (document.documentElement.requestFullscreen) {
+  $('fsBtn').hidden = false;
+  $('fsBtn').addEventListener('click', () => {
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    if (p && p.catch) p.catch(() => {});
+  });
+}
+
+$('openBtn').addEventListener('click', () => {
+  S.cur.opened = true; $('openBtn').disabled = true;
+  showFrame(S.cur.frames.main);
+  if (!S.cur.hintUsed) $('guessMsg').textContent = 'Plano abierto.' + P(' Acertar ahora vale ' + POINTS.opened + ' puntos.');
+});
+
+$('giveUpBtn').addEventListener('click', () => toPlace(S.aloud && $('judgeBox').hidden ? 'La película era «' + S.cur.movie.title + '».' :'No acertó la película.', 'bad'));
+
+function toPlace(msg, cls) {
+  const p = S.players[S.turn % S.players.length];
+  S.cur.guessMsg = msg; S.cur.guessCls = cls;
+  $('placeMsg').textContent = msg; $('placeMsg').className = cls;
+  const tl = $('timeline'); tl.textContent = '';
+  const slot = i => {
+    const b = document.createElement('button');
+    b.className = 'slot';
+    const prev = p.timeline[i - 1], next = p.timeline[i];
+    b.textContent = !prev ? 'Antes de ' + next.year : !next ? 'Después de ' + prev.year : 'Entre ' + prev.year + ' y ' + next.year;
+    b.addEventListener('click', () => place(i));
+    return b;
+  };
+  p.timeline.forEach((m, i) => { tl.append(slot(i), cardEl(m)); });
+  tl.append(slot(p.timeline.length));
+  show('place');
+}
+
+function cardEl(m) {
+  const d = document.createElement('div'); d.className = 'card';
+  const y = document.createElement('span'); y.className = 'year'; y.textContent = m.year;
+  const t = document.createElement('span'); t.textContent = m.title;
+  d.append(y, t); return d;
+}
+
+function place(i) {
+  const p = S.players[S.turn % S.players.length], c = S.cur, y = c.movie.year;
+  const prev = p.timeline[i - 1], next = p.timeline[i];
+  const ok = (!prev || prev.year <= y) && (!next || y <= next.year);
+  if (!S.manual) p.score += c.guessPts + (ok ? POINTS.placed : 0);
+  if (ok) p.timeline.splice(i, 0, c.movie);
+  $('poster').src = c.movie.poster ? IMG + 'w185' + c.movie.poster : '';
+  $('poster').hidden = !c.movie.poster;
+  $('revTitle').textContent = c.movie.title;
+  $('revYear').textContent = 'Estrenada en ' + y;
+  $('revGuess').textContent = c.guessMsg; $('revGuess').className = c.guessCls;
+  $('revPlace').textContent = ok ? 'Bien colocada:' + P(' +' + POINTS.placed + ' puntos y') + ' se queda en tu línea de tiempo.' : 'Mal colocada: no entra en tu línea de tiempo.';
+  $('revPlace').className = ok ? 'good' : 'bad';
+  showFrame(c.frames.main, true);
+  const last = S.turn + 1 >= S.rounds * S.players.length;
+  $('nextBtn').textContent = last ? 'Ver resultado' : 'Siguiente turno';
+  renderHud();
+  show('reveal');
+}
+
+$('nextBtn').addEventListener('click', () => {
+  S.turn++;
+  if (S.turn >= S.rounds * S.players.length) return finish();
+  if (S.players.length < 2) return startTurn();
+  S.cur = null; renderHud();
+  $('frame').style.backgroundImage = 'none'; $('frame').textContent = 'Esperando al siguiente jugador';
+  $('passMsg').textContent = 'Pásale el móvil a ' + S.players[S.turn % S.players.length].name;
+  show('pass');
+});
+$('readyBtn').addEventListener('click', startTurn);
+$('retryBtn').addEventListener('click', startTurn);
+
+function finish() {
+  $('game').hidden = true; $('end').hidden = false;
+  const box = $('ranking'); box.textContent = '';
+  [...S.players].sort((a, b) => b.score - a.score || b.timeline.length - a.timeline.length).forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'card';
+    const y = document.createElement('span'); y.className = 'year'; y.textContent = (i + 1) + 'º';
+    const t = document.createElement('span');
+    t.textContent = p.name + ': ' + p.score + ' puntos, ' + p.timeline.length + ' películas en su línea de tiempo';
+    d.append(y, t); box.append(d);
+  });
+  const lines = $('finalLines'); lines.textContent = '';
+  S.players.forEach(p => {
+    const d = document.createElement('div'); d.className = 'card'; d.style.display = 'block';
+    const b = document.createElement('strong'); b.textContent = p.name;
+    const t = document.createElement('p'); t.className = 'muted';
+    t.textContent = p.timeline.map(m => m.year + ' ' + m.title).join(' · ');
+    d.append(b, t); lines.append(d);
+  });
+}
+
+$('againBtn').addEventListener('click', () => { $('end').hidden = true; $('setup').hidden = false; });
+
+$('startBtn').addEventListener('click', async () => {
+  const err = $('setupError'); err.hidden = true;
+  key = $('tmdbKey').value.trim();
+  const names = $('players').value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 6);
+  if (!key) { err.textContent = 'Falta la clave de TMDB.'; err.hidden = false; return; }
+  if (!names.length) { err.textContent = 'Escribe al menos un jugador.'; err.hidden = false; return; }
+  try { localStorage.setItem('tmdbKey', key); } catch (e) {}
+  const zoom = $('difficulty').value === 'zoom';
+  const cat = CATEGORIES[+$('category').value];
+  S = { filter: cat[1], minVotes: cat[2] || 800, zoom, manual: $('scoring').value === 'manual', aloud: $('answerMode').value === 'aloud', trailer: $('hintMode').value === 'trailer', rounds: +$('rounds').value,
+        players: names.map(name => ({ name, score: 0, timeline: [] })),
+        pool: [], seen: new Set(), turn: 0, totalPages: 0, pagesLeft: [], cur: null };
+  $('startBtn').disabled = true; $('startBtn').textContent = 'Preparando la sala…';
+  try {
+    await refillPool();
+    for (const p of S.players) p.timeline.push(await draw()); // carta inicial, como en Hitster
+    $('setup').hidden = true; $('game').hidden = false;
+    startTurn();
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+  $('startBtn').disabled = false; $('startBtn').textContent = 'Empezar';
+});
+</script>
+</body>
+</html>
