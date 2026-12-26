@@ -385,7 +385,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			return `<p class="status">¡${who} lo sabe! Que lo diga en voz alta.</p>
 				${judge ? actButton(judge.id, 'uncover', 'Destapar', 'primary wide') : '<p class="muted">Cuando lo hayan dicho, un rival destapa la respuesta.</p>'}`
 		}
-		const sagaButton = s.kind === 'turn' && g.answer.saga && judge ? actButton(judge.id, 'judge', 'Solo la saga', 'ghost', 'data-v="saga"') : ''
+		// Whoever answered, naming another film of the saga is worth the saga point
+		const sagaButton = g.answer.saga && judge ? actButton(judge.id, 'judge', 'Solo la saga', 'ghost', 'data-v="saga"') : ''
 		return `<p class="answer">${esc(g.answer.title)}</p>${g.answer.saga ? `<p class="muted">Saga: ${esc(g.answer.saga)}</p>` : ''}
 			${judge
 				? `<p>¿Lo ha dicho bien ${who}?</p><div class="row">${actButton(judge.id, 'judge', 'Acertó', 'primary', 'data-v="right"')}${sagaButton}${actButton(judge.id, 'judge', 'Falló', 'ghost', 'data-v="wrong"')}</div>`

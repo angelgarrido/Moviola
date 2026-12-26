@@ -20,6 +20,7 @@ describe('TV line', () => {
 		['the moviola running', snapshot({ guess: guess({ hinting: true, worth: 1 }) }), 'Moviola en marcha · vale 1'],
 		['«¡Lo sé!»', snapshot({ guess: guess({ claimed: true }) }), '¡Rojos lo sabe! Escuchad su respuesta'],
 		['the uncovered title', snapshot({ guess: guess({ claimed: true, answer: { title: 'Tiburón' } }) }), '«Tiburón» · ¿lo ha dicho bien Rojos?'],
+		['the uncovered title of a saga', snapshot({ guess: guess({ claimed: true, answer: { title: 'Tiburón 2', saga: 'Tiburón' } }) }), '«Tiburón 2» (saga Tiburón) · ¿lo ha dicho bien Rojos?'],
 		['the pass screen', snapshot({ phase: 'pass', guess: undefined }), 'Le toca a Rojos: que pulse «¡Acción!»'],
 		['the reveal', snapshot({ phase: 'reveal', guess: undefined, reveal: { title: 'Tiburón', year: 1975, log: [], last: false } }), 'Era «Tiburón» (1975)'],
 	])('says what is happening during %s', (_, s, text) => {

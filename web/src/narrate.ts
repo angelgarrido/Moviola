@@ -25,7 +25,7 @@ export function tvLine(s: Snapshot): Narration | null {
 	}
 	if (s.phase === 'guess' && s.guess) {
 		const g = s.guess
-		if (g.answer) return info(`«${g.answer.title}» · ¿lo ha dicho bien ${actor}?`)
+		if (g.answer) return info(`«${g.answer.title}»${g.answer.saga ? ` (saga ${g.answer.saga})` : ''} · ¿lo ha dicho bien ${actor}?`)
 		if (g.claimed) return info(`¡${actor} lo sabe! Escuchad su respuesta`)
 		const worth = g.worth != null ? ` · vale ${g.worth}` : ''
 		if (g.hinting) return info(`Moviola en marcha${worth}`)
