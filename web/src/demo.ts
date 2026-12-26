@@ -12,8 +12,12 @@ const MOVIES = Array.from({ length: 40 }, (_, i) => ({
 }))
 const SAGA = { id: 7, name: 'Saga de Prueba' }
 const GENRES = ['Aventura', 'Comedia', 'Misterio', 'Ciencia ficción', 'Drama']
+const ANIMATION = { id: 16, name: 'Animación' }
 const ACTORS = ['Alba Telón', 'Bruno Claqueta', 'Carla Foco', 'Dani Plano', 'Elsa Grúa', 'Fidel Atrezo', 'Gala Butaca', 'Hugo Rodaje']
+const CHARACTERS = ['Marta Bobina', 'El inspector Ruiz', 'Tía Celuloide', 'Capitán Zoom', 'Self', 'Leo Fundido', 'Doctora Sepia', 'Nico Travelling']
+const DIRECTORS = ['Irene Montaje', 'Julio Encuadre', 'Kike Raccord']
 const inSaga = (id: number) => id % 4 === 0
+const animated = (id: number) => id % 5 === 0
 
 export const demoTmdb: Tmdb = async (path, params = {}) => {
 	if (path === '/discover/movie') {
@@ -29,11 +33,20 @@ export const demoTmdb: Tmdb = async (path, params = {}) => {
 		const id = Number(detail[1])
 		return {
 			belongs_to_collection: inSaga(id) ? SAGA : null,
+			release_date: MOVIES[id - 1]?.release_date,
 			// The title appears in the texts on purpose: the game has to hide it
-			tagline: `Nada volverá a ser igual después de Película ${id}.`,
 			overview: `Película ${id} cuenta el viaje de una proyeccionista que encuentra un rollo sin etiqueta. Al proyectarlo descubre que la historia cambia cada noche, y que alguien de la sala la está reescribiendo.`,
-			genres: [0, 1].map((k) => ({ name: GENRES[(id + k * 2) % GENRES.length] })),
-			credits: { cast: [0, 1, 2, 3, 4, 5].map((order) => ({ name: ACTORS[(id + order) % ACTORS.length], order, profile_path: `demo:${id + order}:actor` })) },
+			genres: [...(animated(id) ? [ANIMATION] : []), ...[0, 1].map((k) => ({ id: 100 + k, name: GENRES[(id + k * 2) % GENRES.length] }))],
+			credits: {
+				cast: [0, 1, 2, 3, 4, 5].map((order) => ({
+					name: ACTORS[(id + order) % ACTORS.length],
+					order,
+					// One supporting character carries the title, to be hidden, and one is only a voice
+					character: order === 1 ? `El fantasma de Película ${id}` : order === 3 ? `${CHARACTERS[(id + order) % CHARACTERS.length]} (voz)` : CHARACTERS[(id + order) % CHARACTERS.length],
+					profile_path: `demo:${id + order}:actor`,
+				})),
+				crew: [{ name: DIRECTORS[id % DIRECTORS.length], job: 'Director' }],
+			},
 			images: {
 				backdrops: [1, 2, 3, 4].map((k) => ({ file_path: `demo:${id}:${k}`, iso_639_1: null })),
 				posters: [{ file_path: `demo:${id}:poster`, iso_639_1: null }],

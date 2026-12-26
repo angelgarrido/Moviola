@@ -7,7 +7,7 @@ export const CLUE_KINDS: { id: ClueKind; name: string }[] = [
 	{ id: 'frame', name: 'Fotograma' },
 	{ id: 'poster', name: 'Póster oculto' },
 	{ id: 'cast', name: 'Reparto' },
-	{ id: 'tagline', name: 'Eslogan' },
+	{ id: 'characters', name: 'Personajes' },
 	{ id: 'synopsis', name: 'Sinopsis' },
 ]
 
@@ -16,6 +16,14 @@ const CAST_SIZE = 6
 /** A shorter overview is usually a placeholder and gives nothing to guess from */
 const MIN_SYNOPSIS_LENGTH = 80
 const GENRES_SHOWN = 2
+const ANIMATION_GENRE = 16
+/** Two supporting characters to start with and the lead for the last level */
+const CHARACTERS_SHOWN = 3
+/** «(voice)», «(uncredited)», «(archive footage)»…: credit notes, not part of the character */
+const CREDIT_NOTE = /\s*\([^)]*\)/g
+const VOICE_NOTE = /\((voice|voz)\)/i
+/** People playing themselves: the name says nothing about the film */
+const SELF = /^(himself|herself|themselves|self|s[ií] mism[oa]|[ée]l mismo|ella misma)$/iu
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -46,16 +54,42 @@ function extras(detail: any): string[][] {
 	return [[], withGenres, lead ? [...withGenres, `Con ${lead}`] : withGenres]
 }
 
-function billedCast(detail: any): { name: string; photo?: string }[] {
+function billedCast(detail: any): { name: string; photo?: string; character: string }[] {
 	return [...(detail.credits?.cast ?? [])]
 		.filter((person: any) => person.name)
 		.sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
-		.map((person: any) => ({ name: person.name, photo: person.profile_path ?? undefined }))
+		.map((person: any) => ({ name: person.name, photo: person.profile_path ?? undefined, character: String(person.character ?? '') }))
+}
+
+/** Characters worth showing, by billing: without credit notes, self-references, repeats or bare titles */
+function usableCharacters(detail: any, titles: (string | undefined)[]): string[] {
+	const names: string[] = []
+	for (const { character } of billedCast(detail)) {
+		const name = maskTitle(character.replace(CREDIT_NOTE, '').trim(), titles)
+		if (!name || name === MASK || SELF.test(name) || names.includes(name)) continue
+		names.push(name)
+	}
+	return names
+}
+
+/** «Años 80» in the twentieth century; from 2000 the decade needs all four digits to be clear */
+function decade(releaseDate: unknown): string | undefined {
+	const year = Number(String(releaseDate ?? '').slice(0, 4))
+	if (!year) return undefined
+	const start = year - (year % 10)
+	return `Años ${start < 2000 ? String(start).slice(2) : start}`
+}
+
+function directedBy(detail: any): string | undefined {
+	const directors = (detail.credits?.crew ?? []).filter((person: any) => person.job === 'Director' && person.name).map((person: any) => person.name)
+	const unique = [...new Set<string>(directors)]
+	if (!unique.length) return undefined
+	return `Dirigida por ${unique.length > 1 ? `${unique.slice(0, -1).join(', ')} y ${unique.at(-1)}` : unique[0]}`
 }
 
 /**
  * The three levels of a clue for this film, or null when the film lacks the material (no poster
- * without text, a short cast, no tagline…) and when `kind` is the frame, which the engine handles.
+ * without text, a short cast, too few characters…) and when `kind` is the frame, which the engine handles.
  */
 export function buildClue(kind: ClueKind, detail: any, movie: Titles): Clue[] | null {
 	if (!detail) return null
@@ -68,11 +102,21 @@ export function buildClue(kind: ClueKind, detail: any, movie: Titles): Clue[] | 
 	if (kind === 'cast') {
 		const cast = billedCast(detail).slice(0, CAST_SIZE)
 		if (cast.length < CAST_SIZE) return null
-		return [3, 1, 0].map((from) => ({ kind, people: cast.slice(from) }))
+		// Players looking at a face should know it is only a voice in the film
+		const animated = (detail.genres ?? []).some((genre: any) => genre.id === ANIMATION_GENRE)
+		const people = cast.map(({ name, photo, character }) => ({ name, photo, ...(animated || VOICE_NOTE.test(character) ? { voice: true } : {}) }))
+		return [3, 1, 0].map((from) => ({ kind, people: people.slice(from) }))
 	}
-	if (kind === 'tagline') {
-		const text = maskTitle(String(detail.tagline ?? '').trim(), titles)
-		return text ? extras(detail).map((extra) => ({ kind, text, extra })) : null
+	if (kind === 'characters') {
+		const characters = usableCharacters(detail, titles).slice(0, CHARACTERS_SHOWN)
+		const extra = [decade(detail.release_date), directedBy(detail)].filter((line): line is string => Boolean(line))
+		if (characters.length < CHARACTERS_SHOWN || !extra.length) return null
+		const [lead, ...supporting] = characters
+		return [
+			{ kind, names: supporting, extra: [] },
+			{ kind, names: supporting, extra },
+			{ kind, names: [lead, ...supporting], extra },
+		]
 	}
 	if (kind === 'synopsis') {
 		const overview = String(detail.overview ?? '').trim()

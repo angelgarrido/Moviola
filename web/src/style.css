@@ -373,12 +373,14 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .clue-poster.blur-1 img { filter: blur(11px); }
 .clue-poster.blur-0 img { filter: blur(3px); }
 .clue-cast { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2cqw; margin: 0; padding: 0; }
-.clue-cast li { width: 13cqw; display: flex; flex-direction: column; align-items: center; gap: 1cqh; animation: clueIn .5s ease-out both; }
+.clue-cast li { position: relative; width: 13cqw; display: flex; flex-direction: column; align-items: center; gap: 1cqh; animation: clueIn .5s ease-out both; }
 .clue-cast img, .clue-cast .no-photo { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: #1b2740; box-shadow: 0 0 0 2px var(--line); }
 .clue-cast b { font-size: clamp(11px, 1.9cqw, 22px); font-weight: 500; line-height: 1.15; }
 .clue-text { max-width: 30em; text-wrap: balance; animation: clueIn .5s ease-out both; }
-.clue-tagline { font-family: var(--display); font-size: clamp(22px, 6.4cqw, 76px); line-height: 1.02; letter-spacing: .03em; }
-.clue-tagline::before { content: "«"; color: var(--amber); } .clue-tagline::after { content: "»"; color: var(--amber); }
+/* On the photo, so a voice role doesn't push its name below the others */
+.clue-cast .voice { position: absolute; top: .6cqh; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); font-size: clamp(9px, 1.4cqw, 16px); letter-spacing: .12em; text-transform: uppercase; padding: .1em .7em; border-radius: 999px; background: var(--amber); color: #05070c; }
+.clue-characters { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 1.4cqh; margin: 0; padding: 0; }
+.clue-characters li { font-family: var(--display); font-size: clamp(20px, 5.4cqw, 64px); line-height: 1.02; letter-spacing: .03em; max-width: 24em; text-wrap: balance; animation: clueIn .5s ease-out both; }
 .clue-synopsis { font-size: clamp(14px, 2.9cqw, 34px); line-height: 1.35; }
 .clue-extra { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2cqw; }
 .clue-extra span { font-size: clamp(12px, 2.2cqw, 24px); padding: .3em 1em; border-radius: 999px; border: 1px solid var(--amber); color: var(--amber); animation: clueIn .5s ease-out both; }

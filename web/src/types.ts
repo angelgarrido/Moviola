@@ -7,13 +7,14 @@ export type ActorKind = 'turn' | 'rebound' | 'steal' | 'stealLine' | 'lineReboun
 export type Tone = 'good' | 'bad' | 'info'
 
 /** How the film is shown for guessing: the classic frame or one of the quiz clues */
-export type ClueKind = 'frame' | 'poster' | 'cast' | 'tagline' | 'synopsis'
+export type ClueKind = 'frame' | 'poster' | 'cast' | 'characters' | 'synopsis'
 
 /** A quiz clue as everyone sees it. It never carries the title or the year. */
 export type Clue =
 	| { kind: 'poster'; path: string; /** 2 is the blurriest, 0 almost clear */ blur: number }
-	| { kind: 'cast'; people: { name: string; photo?: string }[] }
-	| { kind: 'tagline' | 'synopsis'; text: string; extra: string[] }
+	| { kind: 'cast'; people: { name: string; photo?: string; /** Only a voice in the film: animated, or credited as «(voice)» */ voice?: boolean }[] }
+	| { kind: 'characters'; names: string[]; extra: string[] }
+	| { kind: 'synopsis'; text: string; extra: string[] }
 
 export interface Card {
 	year: number
