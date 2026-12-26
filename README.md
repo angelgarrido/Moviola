@@ -65,6 +65,8 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 
 ## Reglas
 
+- La sala de espera va en dos pasos: primero los ajustes de la partida y después los equipos, con el QR para unirse.
+- Desde el móvil se elige equipo o mirar, y se puede añadir un equipo más. Cada mando puede cambiar el nombre de su equipo antes de empezar, y cambiar de equipo cuando quiera con «Cambiar de equipo».
 - La respuesta se dice en voz alta por defecto; escribir el título es la alternativa. En voz alta, el equipo que lo sabe pulsa «¡Lo sé!» y lo dice; después un rival pulsa «Destapar», el título sale en la pantalla y ese rival decide si acertó. Nadie juzga su propia respuesta. Si ningún rival tiene mando, los botones salen en la pantalla.
 - Tiempo para responder (en la sala de espera: 20, 30 o 45 segundos, o sin límite; 30 por defecto): si el equipo no responde a tiempo, cuenta como «No lo sé» y pasa el rebote. El equipo del rebote y el que roba tienen la mitad; si se les acaba, el rebote es «Paso» y el robo cuenta como fallido. «¡Lo sé!» para el reloj, y la moviola lo detiene mientras se ve. El póster oculto tiene sus propios 15 segundos. Colocar en la línea de tiempo también tiene ese tiempo (la mitad en un rebote de línea); si se acaba, cuenta como «No lo sé» al colocar.
 - «No lo sé» nunca resta. Fallar sí: −1 al fallar la película (escribiendo, solo si fallan los dos intentos), −1 al colocar en un hueco equivocado y −3 en un robo fallido.

@@ -323,6 +323,11 @@ export class Game {
 		const s = this.snap
 		const turn = this.current
 		if (!s.teams[teamId]) return
+		if (cmd.a === 'rename') {
+			// The name arrives from a phone: only text, and only while the teams are being set up
+			if (s.phase === 'lobby' && typeof cmd.name === 'string') this.renameTeam(teamId, cmd.name)
+			return
+		}
 		if (s.phase === 'reveal' && cmd.a === 'next') return this.next()
 		if (s.phase === 'pass' && cmd.a === 'ready' && teamId === s.actor) return this.startTurn()
 		if (s.phase === 'loading' && cmd.a === 'ready' && s.error) return this.startTurn() // reintento tras un error
