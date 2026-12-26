@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoTmdb } from '../demo'
 import { Game, POINTS, lineItems, type Deps } from '../game'
-import type { Options, Snapshot, Tmdb } from '../types'
+import type { ClueKind, Options, Snapshot, Tmdb } from '../types'
 
 /** Azar determinista para que cada prueba sea repetible */
 function seeded(seed: number) {
@@ -15,7 +15,8 @@ async function newGame(options: Partial<Options> = {}, teams = 2, deps: Partial<
 	const snapshots: Snapshot[] = []
 	const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: (s) => snapshots.push(s), ...deps }, 'TEST1')
 	while (game.snap.teams.length < teams) game.addTeam()
-	game.setOptions({ rounds: 3, aloud: false, ...options })
+	// The frame is the clue unless a test asks for another: these tests are about the turn rules
+	game.setOptions({ rounds: 3, aloud: false, clues: ['frame'], ...options })
 	await game.start()
 	return { game, snapshots, s: game.snap }
 }
@@ -318,6 +319,124 @@ describe('huecos de la línea de tiempo', () => {
 		const labels = lineItems([{ year: 2020, title: 'A' }, { year: 2020, title: 'B' }, { year: 2021, title: 'C' }])
 			.flatMap((item) => ('slot' in item ? [item.label] : []))
 		expect(labels).toEqual(['Antes de 2020', 'Entre 2020 y 2021', 'Después de 2021'])
+	})
+})
+
+describe('quiz clues', () => {
+	const QUIZ_KINDS: ClueKind[] = ['poster', 'cast', 'tagline', 'synopsis']
+
+	it.each(QUIZ_KINDS)('a %s turn shows that clue instead of the frame', async (kind) => {
+		const { s } = await newGame({ clues: [kind] })
+		expect(s.phase).toBe('guess')
+		expect(s.clue?.kind).toBe(kind)
+		expect(s.frame).toBeUndefined()
+	})
+
+	it.each(QUIZ_KINDS)('a %s clue never publishes the title before the reveal', async (kind) => {
+		const { game, snapshots } = await newGame({ clues: [kind] })
+		const { title } = secret(game)
+		await game.command(0, { a: 'open' })
+		await game.command(0, { a: 'hint' })
+		for (const snapshot of snapshots) expect(JSON.stringify(snapshot)).not.toContain(`"${title}"`)
+		expect(JSON.stringify(snapshots.at(-1)!.clue)).not.toContain(title)
+	})
+
+	it('each extra clue lowers what the film is worth: 3, then 2, then 1', async () => {
+		const { game, s } = await newGame({ clues: ['cast'] })
+		const people = () => (s.clue as { people: unknown[] }).people.length
+		expect([people(), s.guess!.canOpen, s.guess!.canHint]).toEqual([3, true, true])
+		await game.command(0, { a: 'open' })
+		expect([people(), s.guess!.canOpen, s.guess!.canHint]).toEqual([5, false, true])
+		await game.command(0, { a: 'hint' })
+		expect([people(), s.guess!.canOpen, s.guess!.canHint]).toEqual([6, false, false])
+		expect(s.guess!.hinting).toBe(false)
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect(s.teams[0].score).toBe(POINTS.hinted)
+	})
+
+	it.each([
+		['no extra clue', [], POINTS.clean],
+		['one extra clue', ['open'], POINTS.opened],
+		['the last clue straight away', ['hint'], POINTS.hinted],
+	] as const)('guessing with %s is worth the matching points', async (_name, helps, points) => {
+		const { game, s } = await newGame({ clues: ['synopsis'] })
+		for (const help of helps) await game.command(0, { a: help })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect(s.teams[0].score).toBe(points)
+	})
+
+	it('only the team whose turn it is can ask for more clues', async () => {
+		const { game, s } = await newGame({ clues: ['tagline'] })
+		await game.command(1, { a: 'open' })
+		await game.command(1, { a: 'hint' })
+		expect((s.clue as { extra: string[] }).extra).toEqual([])
+	})
+
+	it('the reveal shows the frame and the title, and the clue goes away', async () => {
+		const { game, s } = await newGame({ clues: ['poster'], lineRebound: false })
+		const { title } = secret(game)
+		await game.command(0, rightGuess(game))
+		expect(s.clue?.kind).toBe('poster') // still on screen while the film is placed
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.phase).toBe('reveal')
+		expect(s.clue).toBeUndefined()
+		expect(s.frame?.path).toBeTruthy()
+		expect(s.reveal?.title).toBe(title)
+	})
+
+	it('the next turn starts without the previous clue', async () => {
+		const { game, s, snapshots } = await newGame({ clues: ['poster'], lineRebound: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		await game.command(0, { a: 'next' })
+		expect(s.phase).toBe('pass')
+		expect(s.clue).toBeUndefined()
+		await game.command(1, { a: 'ready' })
+		expect((s.clue as { blur: number }).blur).toBe(2)
+		expect(snapshots.filter((snapshot) => snapshot.phase === 'loading').every((snapshot) => !snapshot.clue)).toBe(true)
+	})
+
+	it('mixes the chosen kinds over a game', async () => {
+		const { game, s } = await newGame({ clues: ['frame', 'poster', 'cast', 'tagline', 'synopsis'], rounds: 6, lineRebound: false, rebound: false })
+		const seen = new Set<string>()
+		for (let turn = 0; turn < 12; turn++) {
+			const team = s.owner
+			expect(s.phase).toBe('guess')
+			seen.add(s.clue?.kind ?? 'frame')
+			// Exactly one of the two is on screen
+			expect(Boolean(s.clue)).not.toBe(Boolean(s.frame))
+			await game.command(team, rightGuess(game))
+			await game.command(team, { a: 'slot', i: slotFor(game, team, true) })
+			await game.command(team, { a: 'next' })
+			if (s.phase === 'pass') await game.command(s.actor, { a: 'ready' })
+		}
+		expect(s.phase).toBe('end')
+		expect(seen.size).toBeGreaterThanOrEqual(4)
+	})
+
+	it('falls back to the frame when the film has no material for the chosen kind', async () => {
+		const bare: typeof demoTmdb = async (path, params) => {
+			const data = await demoTmdb(path, params)
+			return /^\/movie\/\d+$/.test(path) ? { ...data, tagline: '', overview: '', credits: undefined, images: { backdrops: data.images.backdrops } } : data
+		}
+		const game = new Game({ tmdb: bare, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
+		game.setOptions({ clues: ['poster', 'cast', 'tagline', 'synopsis'] })
+		await game.start()
+		expect(game.snap.clue).toBeUndefined()
+		expect(game.snap.frame?.path).toBeTruthy()
+	})
+
+	it.each([[[]], [undefined]])('plays with frames when the saved options have no clue kinds (%j)', async (clues) => {
+		const { s } = await newGame({ clues: clues as unknown as ClueKind[] })
+		expect(s.clue).toBeUndefined()
+		expect(s.frame?.path).toBeTruthy()
+	})
+
+	it('offers every kind by default', async () => {
+		const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(1), played: new Set(), onChange: () => {} }, 'TEST1')
+		expect(game.snap.opts.clues).toEqual(['frame', 'poster', 'cast', 'tagline', 'synopsis'])
 	})
 })
 

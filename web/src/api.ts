@@ -48,4 +48,4 @@ export function makeTmdb(token: string): Tmdb {
 	}
 }
 
-export const imageUrl = (path: string, size: 'w1280' | 'w185') => (path.startsWith('demo:') ? demoImage(path) : `https://image.tmdb.org/t/p/${size}${path}`)
+export const imageUrl = (path: string, size: 'w1280' | 'w780' | 'w185') => (path.startsWith('demo:') ? demoImage(path) : `https://image.tmdb.org/t/p/${size}${path}`)

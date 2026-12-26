@@ -68,6 +68,11 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 - La respuesta se dice en voz alta por defecto y el grupo valida; escribir el título es la alternativa.
 
 - Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
+- Pruebas: además del fotograma, el turno puede ser de póster oculto, reparto, eslogan o sinopsis. En la sala de espera se elige cuáles entran y en cada turno sale una al azar. Valen lo mismo: 3 puntos sin ayuda, 2 con «Más pista» y 1 con «Última pista». Si la película no tiene material para una prueba, sale otra o el fotograma.
+  - Póster oculto: el cartel sin texto, muy borroso, que se va aclarando.
+  - Reparto: primero tres secundarios, después dos más y al final el protagonista.
+  - Eslogan: la frase del cartel; después los géneros y el protagonista.
+  - Sinopsis: la primera frase; después entera, y al final los géneros y el protagonista. El título se tapa en los textos.
 - Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
 - Rebote de película: si el equipo falla, el siguiente tiene un intento por 2 puntos.
 - Rebote de línea: si la coloca mal, el siguiente puede colocarla en la suya (+2 y se la queda).
@@ -78,6 +83,7 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 ## Pendiente
 
 - Nada de esto se ha desplegado todavía: `sst.config.ts`, el autorizador y la conexión MQTT del navegador están sin probar contra AWS.
+- Las pruebas de póster, reparto, eslogan y sinopsis solo se han probado con las películas inventadas del modo demostración. Falta ver con TMDB real cuántas películas tienen póster sin texto y eslogan en español.
 - Si la pantalla se recarga, la partida se pierde.
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
 - `index.html` de la raíz es la versión anterior de un solo archivo, que sigue publicada en GitHub Pages hasta que el dominio nuevo funcione.
