@@ -68,7 +68,7 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 - La respuesta se dice en voz alta por defecto y el grupo valida; escribir el título es la alternativa.
 
 - Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
-- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas.
+- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
 - Rebote de película: si el equipo falla, el siguiente tiene un intento por 2 puntos.
 - Rebote de línea: si la coloca mal, el siguiente puede colocarla en la suya (+2 y se la queda).
 - Robo: mientras otro equipo adivina, cualquiera puede pulsar ¡Robo! (2 por equipo y partida). Si acierta se lleva los puntos de la película y la coloca en su línea; cada fallo, de película o de línea, le resta 2. Durante un robo siguen valiendo los rebotes.
