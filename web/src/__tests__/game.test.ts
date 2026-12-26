@@ -587,14 +587,13 @@ describe('quiz clues', () => {
 		expect(s.frame?.path).toBeTruthy()
 	})
 
-	it('drops clue kinds the game no longer has, such as one saved by an older version', async () => {
+	it('turns a saved «Eslogan» into «Personajes», which replaced it', async () => {
 		const { s } = await newGame({ clues: ['tagline', 'cast'] as unknown as ClueKind[] })
-		expect(s.opts.clues).toEqual(['cast'])
-		expect(s.clue?.kind).toBe('cast')
+		expect(s.opts.clues).toEqual(['characters', 'cast'])
 	})
 
-	it('plays with frames when every saved clue kind is gone', async () => {
-		const { s } = await newGame({ clues: ['tagline'] as unknown as ClueKind[] })
+	it('drops clue kinds the game has never had, and plays with frames when none is left', async () => {
+		const { s } = await newGame({ clues: ['riddle'] as unknown as ClueKind[] })
 		expect(s.opts.clues).toEqual([])
 		expect(s.clue).toBeUndefined()
 		expect(s.frame?.path).toBeTruthy()

@@ -130,8 +130,12 @@ export class Game {
 	setOptions(change: Partial<Options>) {
 		if (this.snap.phase !== 'lobby') return
 		Object.assign(this.snap.opts, change)
-		// Saved options may name a kind an older version had, such as the tagline
-		if (change.clues) this.snap.opts.clues = change.clues.filter((kind) => CLUE_KINDS.some((known) => known.id === kind))
+		// Saved options may name a kind an older version had: «Personajes» replaced the tagline, and
+		// anything else unknown is dropped
+		if (change.clues) {
+			const renamed = change.clues.map((kind) => ((kind as string) === 'tagline' ? 'characters' : kind))
+			this.snap.opts.clues = [...new Set(renamed)].filter((kind) => CLUE_KINDS.some((known) => known.id === kind))
+		}
 		this.emit()
 	}
 
