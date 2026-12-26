@@ -34,6 +34,8 @@ export interface Options {
 	lineRebound: boolean
 	steal: boolean
 	stealsPerTeam: number
+	/** How many TMDB pages (20 movies each, by vote count) each category draws from: fewer means better-known movies */
+	depth: number
 }
 
 export interface LogLine {
