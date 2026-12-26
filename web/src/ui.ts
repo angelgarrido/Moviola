@@ -239,6 +239,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	const unveilClock = localClock()
 	const answerClock = localClock()
 	let tickTimer = 0
+	let clockBeats = 0
 	/** Only the latest mosaic loop draws: a resync starts a new one and the old one bows out */
 	let pixelsRun = 0
 
@@ -304,14 +305,15 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		requestAnimationFrame(draw)
 	}
 
-	/** Tension under the clock: a heartbeat that speeds up as time runs out, an alarm at the very end */
+	/** Tension under the clock: a clock's tic-tac that speeds up as time runs out, an alarm at the very end */
 	function scheduleTick(timer: Snapshot['timer'], ring = true) {
 		clearTimeout(tickTimer)
 		if (!timer?.running) return
 		const left = timer.total - answerClock.now()
 		if (left <= 0) return
 		const { gap, alarm } = beat(left, timer.total)
-		if (ring) playSound(alarm ? 'alarm' : 'pulse')
+		// The beat count alternates the clock's «tic» and «tac»
+		if (ring) playSound(alarm ? 'alarm' : 'clock', ++clockBeats)
 		tickTimer = window.setTimeout(() => scheduleTick(snap?.timer), gap)
 	}
 
