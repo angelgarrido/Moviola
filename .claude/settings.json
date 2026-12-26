@@ -6,12 +6,22 @@
 		"pr": ""
 	},
 	"permissions": {
+		"allow": [
+			"Read(.secrets.template)",
+			"Edit(.secrets.template)"
+		],
 		"deny": [
 			"Read(.env*)",
 			"Read(**/.env*)",
-			"Read(.secrets*)",
-			"Read(**/.secrets*)",
-			"Bash(cat .secrets*)",
+			"Read(.secrets)",
+			"Read(.secrets.dev)",
+			"Read(.secrets.prod)",
+			"Edit(.secrets)",
+			"Edit(.secrets.dev)",
+			"Edit(.secrets.prod)",
+			"Bash(cat .secrets)",
+			"Bash(cat .secrets.dev*)",
+			"Bash(cat .secrets.prod*)",
 			"Bash(npx sst deploy*)",
 			"Bash(npx sst remove*)",
 			"Bash(npx sst secret*)",
