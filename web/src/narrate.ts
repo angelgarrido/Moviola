@@ -56,3 +56,19 @@ export function padStep(s: Snapshot, team: number | null): Narration | null {
 	if (g.stealable && s.teams[team].steals > 0) return info(`Responde ${actor}. Si la sabéis, ¡robad! (−${-POINTS.stealPenalty} si falláis)`)
 	return info(`Responde ${actor}. Esperad vuestro turno.`)
 }
+
+/**
+ * Something for this team's phone to do right now, as a key that stays the same while the moment
+ * lasts: the phone buzzes when it changes, not on every snapshot. Null when there is nothing to do.
+ */
+export function attentionKey(s: Snapshot, team: number | null): string | null {
+	if (team == null || !s.teams[team]) return null
+	const moment = `${s.turn}:${s.phase}:${s.kind}`
+	if (team === s.actor && (s.phase === 'guess' || s.phase === 'place' || s.phase === 'pass')) {
+		// Once it has claimed, the team is talking, not reading its phone
+		return s.phase === 'guess' && s.guess?.claimed ? null : `act:${moment}`
+	}
+	// A rival is asked to uncover the answer, and then judge it: one buzz for both
+	if (s.phase === 'guess' && s.guess?.claimed && team !== s.actor) return `judge:${moment}`
+	return null
+}

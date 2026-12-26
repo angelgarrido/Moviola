@@ -3,7 +3,7 @@
 // would be noise. Without Web Audio, or until someone taps the page, the game is silent.
 import type { AnnouncedKind } from './announce'
 
-export type SoundKind = AnnouncedKind | 'clapper' | 'tick'
+export type SoundKind = AnnouncedKind | 'clapper' | 'tick' | 'turn'
 
 const MUTED_KEY = 'moviolaMuted'
 let audio: AudioContext | null = null
@@ -145,4 +145,6 @@ const SOUNDS: Record<SoundKind, Sound[]> = {
 	],
 	clapper: [(a, t) => noise(a, t, 0.06, { filter: 2500, volume: 0.6 })],
 	tick: [(a, t) => noise(a, t, 0.03, { filter: 5000, volume: 0.25 })],
+	// On a phone that can't vibrate: «it's your turn»
+	turn: [(a, t) => { tone(a, t, 784, 0.16, { type: 'sine', volume: 0.35 }); tone(a, t + 0.16, 1175, 0.3, { type: 'sine', volume: 0.35 }) }],
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultOptions } from '../game'
-import { padStep, tvLine } from '../narrate'
+import { attentionKey, padStep, tvLine } from '../narrate'
 import type { Snapshot } from '../types'
 
 const guess = (extra: Partial<NonNullable<Snapshot['guess']>> = {}): Snapshot['guess'] => ({
@@ -72,5 +72,34 @@ describe('step on each phone', () => {
 
 	it('says nothing to a phone that has not picked a team', () => {
 		expect(padStep(snapshot(), null)).toBeNull()
+	})
+})
+
+describe('when a phone should buzz', () => {
+	it.each([
+		['its team guesses', snapshot(), 0, true],
+		['another team guesses', snapshot(), 1, false],
+		['it must uncover a rival\'s answer', snapshot({ guess: guess({ claimed: true }) }), 1, true],
+		['it is the team that claimed', snapshot({ guess: guess({ claimed: true }) }), 0, false],
+		['it places', snapshot({ phase: 'place', guess: undefined, place: { msg: '', tone: 'info', help: '', line: [] } }), 0, true],
+		['its team is on the pass screen', snapshot({ phase: 'pass', guess: undefined }), 0, true],
+		['the game is in the lobby', snapshot({ phase: 'lobby', guess: undefined }), 0, false],
+		['the phone has no team', snapshot(), null, false],
+	])('knows whether the phone has something to do when %s', (_, s, team, buzz) => {
+		expect(attentionKey(s, team) != null).toBe(buzz)
+	})
+
+	it('changes when the team gets the control again in a new way, so the phone buzzes again', () => {
+		const turn = attentionKey(snapshot(), 1)
+		const rebound = attentionKey(snapshot({ actor: 1, kind: 'rebound' }), 1)
+		const placing = attentionKey(snapshot({ actor: 1, phase: 'place', guess: undefined, place: { msg: '', tone: 'info', help: '', line: [] } }), 1)
+		expect(turn).toBeNull()
+		expect(new Set([rebound, placing]).size).toBe(2)
+	})
+
+	it('stays the same while the moment lasts, so it buzzes once and not on every snapshot', () => {
+		expect(attentionKey(snapshot({ v: 1 }), 0)).toBe(attentionKey(snapshot({ v: 9, guess: guess({ worth: 2 }) }), 0))
+		const uncover = attentionKey(snapshot({ guess: guess({ claimed: true }) }), 1)
+		expect(attentionKey(snapshot({ guess: guess({ claimed: true, answer: { title: 'X' } }) }), 1)).toBe(uncover)
 	})
 })
