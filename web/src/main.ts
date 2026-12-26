@@ -92,7 +92,11 @@ async function host(session: Session, saved?: unknown) {
 	save = () => saveHost(session, game.save())
 	game.setOptions(loadOptions())
 	// Back from a reload: the same room, scores, turn and movie
-	if (saved) await game.restore(saved)
+	if (saved) {
+		// A save it can't use (an older format, a damaged one) must not break the screen on every reload
+		const restored = await game.restore(saved).catch(() => false)
+		if (!restored) forgetHost()
+	}
 	if (DEMO) Object.assign(window, { moviola: game }) // para curiosear y para las pruebas de navegador
 
 	const countPads = () => {
@@ -188,6 +192,14 @@ function saveHost(session: Session, game: unknown) {
 		sessionStorage.setItem(HOST_KEY, JSON.stringify({ session, game }))
 	} catch {
 		// full or blocked: a reload will start from the home screen, as before
+	}
+}
+
+function forgetHost() {
+	try {
+		sessionStorage.removeItem(HOST_KEY)
+	} catch {
+		// nothing stored, nothing to forget
 	}
 }
 

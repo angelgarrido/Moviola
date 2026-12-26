@@ -112,9 +112,15 @@ export interface SavedGame {
 	frameId: number
 }
 
+/** Checks the whole shape before anything is touched: a half-applied restore would leave the screen broken */
 const isSavedGame = (value: unknown): value is SavedGame => {
 	const saved = value as SavedGame | null
-	return !!saved && saved.version === SAVE_VERSION && typeof saved.snap?.phase === 'string' && Array.isArray(saved.snap.teams)
+	if (!saved || saved.version !== SAVE_VERSION) return false
+	if (typeof saved.snap?.phase !== 'string' || !Array.isArray(saved.snap.teams) || typeof saved.snap.v !== 'number') return false
+	const turn = saved.current
+	if (turn !== null && (typeof turn !== 'object' || typeof turn.movie?.title !== 'string' || !Array.isArray(turn.log))) return false
+	const lists = [saved.pool, saved.replays, saved.seen, saved.decks]
+	return lists.every(Array.isArray) && typeof saved.fxId === 'number' && typeof saved.frameId === 'number'
 }
 
 export class Game {

@@ -635,6 +635,20 @@ describe('keeping the game when the screen reloads', () => {
 	})
 
 	it.each([
+		['a broken deck', (saved: any) => { saved.pool = 'oops' }],
+		['a broken turn', (saved: any) => { saved.current = 42 }],
+		['broken counters', (saved: any) => { saved.fxId = 'x' }],
+		['no seen list', (saved: any) => { delete saved.seen }],
+	])('refuses a save with %s, before touching the game', async (_, spoil) => {
+		const { game } = await newGame({ steal: false })
+		const saved = JSON.parse(JSON.stringify(game.save()))
+		spoil(saved)
+		const fresh = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(3), played: new Set(), onChange: () => {} }, 'TEST1')
+		expect(await fresh.restore(saved)).toBe(false)
+		expect([fresh.snap.phase, fresh.snap.teams.length]).toEqual(['lobby', 2])
+	})
+
+	it.each([
 		['nothing', null],
 		['something else', { hello: 1 }],
 		['another version', { version: 99 }],
