@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config'
  * Measured 2026-12-26: statements 88.7%, branches 78.7%, functions 83.3%, lines 88.7%.
  * Raise it as tests are added; never lower it to make a change pass.
  */
-const COVERAGE_FLOOR = 75
+const COVERAGE_FLOOR = 80
 
 export default defineConfig({
 	test: {
