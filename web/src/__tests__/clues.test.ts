@@ -177,20 +177,22 @@ describe('buildClue', () => {
 describe('how often each kind comes up', () => {
 	const all = ['frame', 'poster', 'cast', 'characters', 'synopsis'] as const
 
-	it('gives the frame and the hidden poster three times the weight of the others', () => {
-		expect(CLUE_WEIGHTS).toEqual({ frame: 3, poster: 3, cast: 1, characters: 1, synopsis: 1 })
+	it('weighs the frame most, then the poster, then the synopsis, then the cast and the characters', () => {
+		expect(CLUE_WEIGHTS).toEqual({ frame: 4, poster: 3, cast: 1, characters: 1, synopsis: 2 })
 	})
 
 	it.each([
-		[0, 'frame'], [0.33, 'frame'], // the first third
-		[0.34, 'poster'], [0.66, 'poster'], // the second third
-		[0.67, 'cast'], [0.78, 'characters'], [0.9, 'synopsis'], [0.999, 'synopsis'], // a ninth each
+		[0, 'frame'], [0.36, 'frame'], // 4 of 11
+		[0.37, 'poster'], [0.63, 'poster'], // 3 of 11
+		[0.64, 'cast'], [0.72, 'cast'], // 1 of 11
+		[0.73, 'characters'], [0.81, 'characters'], // 1 of 11
+		[0.82, 'synopsis'], [0.999, 'synopsis'], // 2 of 11
 	])('with every kind on, a draw of %f picks %s', (r, kind) => {
 		expect(pickWeighted([...all], (k) => CLUE_WEIGHTS[k], r)).toBe(kind)
 	})
 
 	it('shares the weight among the kinds left, such as when a film has no poster', () => {
 		const left = ['frame', 'cast'] as const
-		expect([0.74, 0.76].map((r) => pickWeighted([...left], (k) => CLUE_WEIGHTS[k], r))).toEqual(['frame', 'cast'])
+		expect([0.79, 0.81].map((r) => pickWeighted([...left], (k) => CLUE_WEIGHTS[k], r))).toEqual(['frame', 'cast'])
 	})
 })
