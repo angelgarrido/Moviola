@@ -426,6 +426,12 @@ button.stop { font-size: 26px; padding: 20px; animation: stopPulse .9s ease-in-o
 .clue-cast li { position: relative; width: 13cqw; display: flex; flex-direction: column; align-items: center; gap: 1cqh; animation: clueIn .5s ease-out both; }
 .clue-cast img, .clue-cast .no-photo { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: #1b2740; box-shadow: 0 0 0 2px var(--line); }
 .clue-cast b { font-size: clamp(11px, 1.9cqw, 22px); font-weight: 500; line-height: 1.15; }
+/* As big as one row allows: the fewer faces, the bigger each one (three are almost twice the old size) */
+.clue-cast[data-count="3"] li, .clue-cast[data-count="2"] li, .clue-cast[data-count="1"] li { width: 24cqw; }
+.clue-cast[data-count="4"] li, .clue-cast[data-count="5"] li { width: 16cqw; }
+.clue-cast[data-count="6"] li { width: 13.5cqw; }
+.clue-cast[data-count="3"] b, .clue-cast[data-count="2"] b, .clue-cast[data-count="1"] b { font-size: clamp(14px, 2.8cqw, 34px); }
+.clue-cast[data-count="4"] b, .clue-cast[data-count="5"] b { font-size: clamp(12px, 2.2cqw, 26px); }
 .clue-text { max-width: 30em; text-wrap: balance; animation: clueIn .5s ease-out both; }
 /* On the photo, so a voice role doesn't push its name below the others */
 .clue-cast .voice { position: absolute; top: .6cqh; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); font-size: clamp(9px, 1.4cqw, 16px); letter-spacing: .12em; text-transform: uppercase; padding: .1em .7em; border-radius: 999px; background: var(--amber); color: #05070c; }
