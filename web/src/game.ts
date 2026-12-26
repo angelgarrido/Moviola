@@ -1,0 +1,611 @@
+// Motor del juego. Solo lo ejecuta la pantalla: recibe órdenes (de sus propios botones o de
+// los mandos), cambia el estado y avisa con una instantánea que todos los dispositivos pintan.
+// No toca el DOM ni la red directamente: todo entra por `Deps`, así se puede probar entero.
+import { CATEGORIES } from './categories'
+import { AVATARS, TEAM_COLORS, freshAvatar, funnyName } from './names'
+import type { ActorKind, Card, Command, Fx, LineItem, LogLine, Options, Snapshot, Team, Tmdb, Tone } from './types'
+
+export const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, rebound: 2, placed: 2, stealPenalty: -2 }
+export const MAX_TEAMS = 6
+const TRIES_PER_TURN = 2
+const HINT_FRAME_MS = 1000
+const TRAILER_MS = 6200
+
+export interface Deps {
+	tmdb: Tmdb
+	sleep: (ms: number) => Promise<void>
+	random: () => number
+	onChange: (snapshot: Snapshot) => void
+}
+
+interface Movie extends Card {
+	id: number
+	original: string
+	poster?: string
+	backdrop: string
+	saga?: { id: number; name: string } | null
+}
+
+/** Lo que la pantalla sabe del turno y nadie más debe ver hasta el final */
+interface Turn {
+	movie: Movie
+	main: string
+	extra: string[]
+	pos: string
+	tries: number
+	hintUsed: boolean
+	opened: boolean
+	sagaHit: boolean
+	/** Puntos de película que el dueño del turno cobrará al colocar */
+	ownerPoints: number
+	busy: boolean
+	log: LogLine[]
+}
+
+interface CategoryDeck {
+	params: Record<string, string | number>
+	minVotes: number
+	pagesLeft?: number[]
+	empty?: boolean
+}
+
+export const norm = (text: string | undefined) =>
+	(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+export const defaultOptions = (): Options => ({
+	cats: [0], rounds: 8, zoom: false, aloud: false, trailer: false,
+	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2,
+})
+
+export class Game {
+	readonly snap: Snapshot
+	private current: Turn | null = null
+	private pool: Movie[] = []
+	private seen = new Set<number>()
+	private decks: CategoryDeck[] = []
+	private fxId = 0
+	private pendingFx: Fx[] = []
+	private frameId = 0
+
+	constructor(private readonly deps: Deps, room: string) {
+		this.snap = { v: 0, room, phase: 'lobby', opts: defaultOptions(), teams: [], turn: 0, owner: 0, actor: 0, kind: 'turn' }
+		this.addTeam()
+		this.addTeam()
+	}
+
+	// ── Sala de espera ──────────────────────────────────────────────────────────
+
+	addTeam() {
+		const { teams } = this.snap
+		if (this.snap.phase !== 'lobby' || teams.length >= MAX_TEAMS) return
+		teams.push({
+			id: teams.length,
+			name: funnyName(teams.map((t) => t.name), this.deps.random),
+			color: TEAM_COLORS[teams.length % TEAM_COLORS.length],
+			avatar: freshAvatar(teams.map((t) => t.avatar), this.deps.random),
+			score: 0, steals: this.snap.opts.stealsPerTeam, timeline: [], pads: 0,
+		})
+		this.emit()
+	}
+
+	removeLastTeam() {
+		if (this.snap.phase !== 'lobby' || this.snap.teams.length <= 1) return
+		this.snap.teams.pop()
+		this.emit()
+	}
+
+	renameTeam(id: number, name: string) {
+		const team = this.snap.teams[id]
+		if (!team || !name.trim()) return
+		team.name = name.trim().slice(0, 28)
+		this.emit()
+	}
+
+	/** Cambia de personaje al siguiente de la lista */
+	cycleAvatar(id: number) {
+		const team = this.snap.teams[id]
+		if (!team) return
+		team.avatar = AVATARS[(AVATARS.indexOf(team.avatar) + 1) % AVATARS.length]
+		this.emit()
+	}
+
+	setOptions(change: Partial<Options>) {
+		if (this.snap.phase !== 'lobby') return
+		Object.assign(this.snap.opts, change)
+		this.emit()
+	}
+
+	/** Mandos conectados por equipo (lo calcula la pantalla con los saludos que recibe) */
+	setPads(counts: Record<number, number>) {
+		let changed = false
+		for (const team of this.snap.teams) {
+			const pads = counts[team.id] ?? 0
+			if (team.pads !== pads) { team.pads = pads; changed = true }
+		}
+		if (changed) this.emit()
+	}
+
+	/** Corrección manual del marcador desde la pantalla */
+	adjustScore(id: number, delta: number) {
+		const team = this.snap.teams[id]
+		if (!team) return
+		team.score += delta
+		this.fx('score', id, signed(delta))
+		this.emit()
+	}
+
+	async start() {
+		const s = this.snap
+		if (s.phase !== 'lobby' && s.phase !== 'end') return
+		if (!s.opts.cats.length) return this.fail('Elige al menos una categoría.')
+		this.pool = []
+		this.seen.clear()
+		this.decks = s.opts.cats.map((i) => ({ params: CATEGORIES[i].params, minVotes: CATEGORIES[i].minVotes ?? 800 }))
+		for (const team of s.teams) Object.assign(team, { score: 0, steals: s.opts.stealsPerTeam, timeline: [] })
+		s.turn = 0
+		s.phase = 'loading'
+		s.error = undefined
+		this.emit()
+		try {
+			for (const team of s.teams) team.timeline.push(toCard(await this.draw())) // carta inicial, como en Hitster
+		} catch (error) {
+			s.phase = 'lobby'
+			return this.fail(messageOf(error))
+		}
+		await this.startTurn()
+	}
+
+	backToLobby() {
+		this.current = null
+		Object.assign(this.snap, { phase: 'lobby', frame: undefined, guess: undefined, place: undefined, reveal: undefined, trailer: undefined, error: undefined })
+		this.emit()
+	}
+
+	// ── Órdenes ─────────────────────────────────────────────────────────────────
+
+	/** Orden de un equipo, venga de un mando o de los botones de la pantalla */
+	async command(teamId: number, cmd: Command): Promise<void> {
+		const s = this.snap
+		const turn = this.current
+		if (!s.teams[teamId]) return
+		if (s.phase === 'reveal' && cmd.a === 'next') return this.next()
+		if (s.phase === 'pass' && cmd.a === 'ready' && teamId === s.actor) return this.startTurn()
+		if (s.phase === 'loading' && cmd.a === 'ready' && s.error) return this.startTurn() // reintento tras un error
+		if (s.phase === 'place' && cmd.a === 'slot' && teamId === s.actor) return this.place(cmd.i)
+		if (s.phase !== 'guess' || !turn || !s.guess || turn.busy || s.guess.hinting) return
+
+		if (cmd.a === 'steal') return this.steal(teamId)
+		if (teamId !== s.actor) return
+		const revealed = !!s.guess.answer
+		switch (cmd.a) {
+			case 'guess':
+				if (s.opts.aloud) return
+				return this.isExact(cmd) ? this.onCorrect() : this.onWrong(cmd)
+			case 'giveup':
+				return this.onWrong(null)
+			case 'hint':
+				return s.kind === 'turn' && s.guess.canHint ? this.hint() : undefined
+			case 'open':
+				return s.kind === 'turn' && s.guess.canOpen ? this.openFrame() : undefined
+			case 'show':
+				return s.opts.aloud && !revealed ? this.showAnswer() : undefined
+			case 'judge':
+				return revealed ? this.judge(cmd.v) : undefined
+		}
+	}
+
+	// ── Turno ───────────────────────────────────────────────────────────────────
+
+	private async startTurn() {
+		const s = this.snap
+		this.current = null
+		Object.assign(s, { phase: 'loading', owner: s.turn % s.teams.length, kind: 'turn', frame: undefined, guess: undefined, place: undefined, reveal: undefined, trailer: undefined, error: undefined })
+		s.actor = s.owner
+		this.emit()
+		try {
+			const movie = await this.draw()
+			const { main, extra } = await this.loadFrames(movie)
+			const r = this.deps.random
+			this.current = { movie, main, extra, pos: `${15 + r() * 70}% ${15 + r() * 70}%`, tries: 0, hintUsed: false, opened: false, sagaHit: false, ownerPoints: 0, busy: false, log: [] }
+		} catch (error) {
+			return this.fail(messageOf(error))
+		}
+		s.phase = 'guess'
+		this.showMainFrame()
+		this.setGuess('', TRIES_PER_TURN)
+		this.emit()
+	}
+
+	private isExact(cmd: { id: number; title: string }) {
+		const movie = this.current!.movie
+		const title = norm(cmd.title) // mismo título cuenta como acierto (remakes, ediciones duplicadas)
+		return cmd.id === movie.id || title === norm(movie.title) || title === norm(movie.original)
+	}
+
+	/** Valor de acertar ahora, según las ayudas ya usadas */
+	private filmValue() {
+		const turn = this.current!
+		return turn.hintUsed ? POINTS.hinted : turn.opened ? POINTS.opened : POINTS.clean
+	}
+
+	private onCorrect() {
+		const s = this.snap
+		const turn = this.current!
+		const actor = s.teams[s.actor]
+		this.fx('correct', actor.id)
+		if (s.kind === 'steal') {
+			this.award(actor, this.filmValue())
+			this.log(`¡Robo! ${actor.name} la adivina y se queda la película.`, 'good')
+			return this.toPlace(actor.id, 'stealLine')
+		}
+		if (s.kind === 'rebound') {
+			this.award(actor, POINTS.rebound)
+			this.log(`¡Rebote! ${actor.name} la adivina: +${POINTS.rebound}.`, 'good')
+		} else {
+			turn.ownerPoints = this.filmValue()
+			this.log(`${actor.name} acierta la película: +${turn.ownerPoints}.`, 'good')
+		}
+		this.toPlace(s.owner, 'turn')
+	}
+
+	/** Respuesta equivocada (con título) o «no lo sé» / «paso» (null) */
+	private async onWrong(guess: { id: number; title: string } | null) {
+		const s = this.snap
+		const turn = this.current!
+		const actor = s.teams[s.actor]
+		const revealed = !!s.guess!.answer
+		this.fx('wrong', actor.id)
+
+		if (s.kind === 'steal') {
+			this.award(actor, POINTS.stealPenalty)
+			this.log(`Robo fallido de ${actor.name}: ${POINTS.stealPenalty}.`, 'bad')
+			if (revealed) return this.toPlace(s.owner, 'turn') // con el título a la vista ya nadie puede adivinar
+			this.setActor(s.owner, 'turn')
+			this.setGuess(`Robo fallido de ${actor.name}. Sigue ${s.teams[s.owner].name}.`, TRIES_PER_TURN - turn.tries)
+			return this.emit()
+		}
+		if (s.kind === 'rebound') {
+			this.log(`${actor.name} tampoco la acierta.`, 'bad')
+			return this.toPlace(s.owner, 'turn')
+		}
+
+		turn.tries++
+		if (guess && (await this.isSameSaga(guess.id))) turn.sagaHit = true
+		if (this.current !== turn) return
+		const outOfTries = !guess || revealed || turn.tries >= TRIES_PER_TURN
+		if (outOfTries) return this.ownerMisses(guess?.title, revealed)
+		this.setGuess(
+			turn.sagaHit
+				? `Casi: «${guess.title}» es de la misma saga. Punto de saga asegurado; queda un intento.`
+				: `No es «${guess.title}». Queda un intento.`,
+			TRIES_PER_TURN - turn.tries,
+		)
+		this.emit()
+	}
+
+	private ownerMisses(title: string | undefined, revealed: boolean) {
+		const s = this.snap
+		const turn = this.current!
+		const owner = s.teams[s.owner]
+		turn.ownerPoints = turn.sagaHit ? POINTS.saga : 0
+		const what = title ? `${owner.name} falla («${title}»)` : `${owner.name} no acierta la película`
+		this.log(turn.sagaHit ? `${what}, pero acierta la saga: +${POINTS.saga}.` : `${what}.`, turn.sagaHit ? 'good' : 'bad')
+		if (!s.opts.rebound || s.teams.length < 2 || revealed) return this.toPlace(s.owner, 'turn')
+		const rebounder = s.teams[this.nextTeam(s.owner)]
+		this.setActor(rebounder.id, 'rebound')
+		this.fx('rebound', rebounder.id, '¡Rebote!')
+		this.setGuess(`${rebounder.name}: un intento para llevaros ${POINTS.rebound} puntos.`, 1)
+		this.emit()
+	}
+
+	private steal(teamId: number) {
+		const s = this.snap
+		const thief = s.teams[teamId]
+		if (!s.guess!.stealable || teamId === s.actor || thief.steals < 1) return
+		thief.steals--
+		this.setActor(teamId, 'steal')
+		this.fx('steal', teamId, '¡Robo!')
+		this.setGuess(`${thief.name} roba el turno: un intento. Si falla, ${POINTS.stealPenalty}.`, 1)
+		this.emit()
+	}
+
+	private async isSameSaga(movieId: number) {
+		const turn = this.current!
+		if (!turn.movie.saga) return false
+		turn.busy = true
+		try {
+			const detail = await this.deps.tmdb(`/movie/${movieId}`, { language: 'es-ES' })
+			return detail.belongs_to_collection?.id === turn.movie.saga.id
+		} catch {
+			return false
+		} finally {
+			turn.busy = false
+		}
+	}
+
+	// ── Ayudas ──────────────────────────────────────────────────────────────────
+
+	private openFrame() {
+		this.current!.opened = true
+		this.showMainFrame()
+		this.setGuess(`Plano abierto: acertar ahora vale ${POINTS.opened}.`, this.snap.guess!.triesLeft)
+		this.emit()
+	}
+
+	/** La moviola: 5 segundos de tráiler o una ráfaga de fotogramas a imagen completa */
+	private async hint() {
+		const s = this.snap
+		const turn = this.current!
+		turn.hintUsed = true
+		this.setGuess(`Moviola en marcha… acertar ahora vale ${POINTS.hinted}.`, s.guess!.triesLeft, true)
+		this.emit()
+
+		const trailer = s.opts.trailer ? await this.findTrailer(turn.movie.id) : null
+		if (this.current !== turn) return
+		if (trailer) {
+			s.trailer = { key: trailer, start: 20 + Math.floor(this.deps.random() * 60) } // evita logos iniciales y el rótulo final
+			this.emit()
+			await this.deps.sleep(TRAILER_MS)
+			if (this.current !== turn) return
+			s.trailer = undefined
+		} else {
+			for (const path of turn.extra.length ? turn.extra : [turn.main]) {
+				s.frame = { path, zoomed: false, pos: turn.pos, n: ++this.frameId }
+				this.emit()
+				await this.deps.sleep(turn.extra.length ? HINT_FRAME_MS : 5 * HINT_FRAME_MS)
+				if (this.current !== turn) return
+			}
+		}
+		this.showMainFrame()
+		this.setGuess(`Se acabó la pista: acertar ahora vale ${POINTS.hinted}.`, s.guess!.triesLeft)
+		this.emit()
+	}
+
+	private async findTrailer(movieId: number): Promise<string | null> {
+		try {
+			const data = await this.deps.tmdb(`/movie/${movieId}/videos`, { language: 'es-ES', include_video_language: 'es,en,null' })
+			const videos = (data.results ?? []).filter((v: any) => v.site === 'YouTube' && v.key)
+			return (videos.find((v: any) => v.type === 'Trailer') ?? videos.find((v: any) => v.type === 'Teaser'))?.key ?? null
+		} catch {
+			return null
+		}
+	}
+
+	// ── Voz alta ────────────────────────────────────────────────────────────────
+
+	private showAnswer() {
+		const { movie } = this.current!
+		this.snap.guess!.answer = { title: movie.title, saga: movie.saga?.name }
+		this.refreshFlags()
+		this.emit()
+	}
+
+	private judge(verdict: 'right' | 'wrong' | 'saga' | 'rebound') {
+		const s = this.snap
+		const turn = this.current!
+		if (verdict === 'right') return this.onCorrect()
+		if (s.kind === 'turn' && verdict === 'saga' && turn.movie.saga) turn.sagaHit = true
+		if (s.kind === 'turn' && verdict === 'rebound' && s.opts.rebound && s.teams.length > 1) {
+			const rebounder = s.teams[this.nextTeam(s.owner)]
+			this.log(`${s.teams[s.owner].name} no acierta la película.`, 'bad')
+			this.award(rebounder, POINTS.rebound)
+			this.log(`¡Rebote! ${rebounder.name} la adivina: +${POINTS.rebound}.`, 'good')
+			return this.toPlace(s.owner, 'turn')
+		}
+		return this.onWrong(null)
+	}
+
+	// ── Línea de tiempo ─────────────────────────────────────────────────────────
+
+	private toPlace(teamId: number, kind: ActorKind) {
+		const s = this.snap
+		s.phase = 'place'
+		s.guess = undefined
+		s.trailer = undefined
+		this.setActor(teamId, kind)
+		const last = this.current!.log.at(-1)
+		const help =
+			kind === 'stealLine' ? `Colocadla en vuestra línea: +${POINTS.placed} si encaja, ${POINTS.stealPenalty} si no.`
+			: kind === 'lineRebound' ? `Rebote de línea: si encaja en la vuestra, os la quedáis y +${POINTS.placed}.`
+			: `Colocadla en vuestra línea de tiempo por año de estreno: +${POINTS.placed} si encaja.`
+		s.place = { msg: last?.text ?? '', tone: last?.tone ?? 'info', help, line: lineItems(s.teams[teamId].timeline) }
+		this.emit()
+	}
+
+	private place(slot: number) {
+		const s = this.snap
+		const turn = this.current!
+		const team = s.teams[s.actor]
+		const year = turn.movie.year
+		const before = team.timeline[slot - 1]
+		const after = team.timeline[slot]
+		if (slot < 0 || slot > team.timeline.length) return
+		const fits = (!before || before.year <= year) && (!after || year <= after.year)
+		if (fits) team.timeline.splice(slot, 0, toCard(turn.movie))
+
+		if (s.kind === 'turn') {
+			this.award(team, turn.ownerPoints + (fits ? POINTS.placed : 0))
+			this.log(fits ? `${team.name} la coloca bien: +${POINTS.placed} y se la queda.` : `${team.name} la coloca mal.`, fits ? 'good' : 'bad')
+		} else if (s.kind === 'stealLine') {
+			this.award(team, fits ? POINTS.placed : POINTS.stealPenalty)
+			this.log(fits ? `${team.name} la coloca bien: +${POINTS.placed}.` : `${team.name} la coloca mal: ${POINTS.stealPenalty}.`, fits ? 'good' : 'bad')
+		} else {
+			if (fits) this.award(team, POINTS.placed)
+			this.log(fits ? `Rebote de línea: ${team.name} se la queda, +${POINTS.placed}.` : `${team.name} tampoco acierta el hueco.`, fits ? 'good' : 'bad')
+		}
+		this.fx(fits ? 'correct' : 'wrong', team.id)
+
+		const canRebound = !fits && s.kind !== 'lineRebound' && s.opts.lineRebound && s.teams.length > 1
+		if (!canRebound) return this.reveal()
+		const rebounder = this.nextTeam(team.id)
+		this.fx('rebound', rebounder, '¡Rebote!')
+		this.toPlace(rebounder, 'lineRebound')
+	}
+
+	private reveal() {
+		const s = this.snap
+		const { movie, main, pos, log } = this.current!
+		s.phase = 'reveal'
+		s.place = undefined
+		s.actor = s.owner
+		s.kind = 'turn'
+		s.frame = { path: main, zoomed: false, pos, n: ++this.frameId }
+		s.reveal = { title: movie.title, year: movie.year, poster: movie.poster, saga: movie.saga?.name, log, last: s.turn + 1 >= s.opts.rounds * s.teams.length }
+		this.emit()
+	}
+
+	private next() {
+		const s = this.snap
+		s.turn++
+		if (s.turn >= s.opts.rounds * s.teams.length) {
+			Object.assign(s, { phase: 'end', frame: undefined, reveal: undefined })
+			this.current = null
+			this.fx('end')
+			return this.emit()
+		}
+		if (s.teams.length < 2) return this.startTurn()
+		Object.assign(s, { phase: 'pass', owner: s.turn % s.teams.length, kind: 'turn', frame: undefined, reveal: undefined })
+		s.actor = s.owner
+		this.current = null
+		this.emit()
+	}
+
+	// ── Mazo ────────────────────────────────────────────────────────────────────
+
+	/** Añade al mazo una página de películas conocidas de cada categoría elegida */
+	private async refill() {
+		const { tmdb, random } = this.deps
+		for (const deck of shuffle(this.decks.filter((d) => !d.empty), random)) {
+			const base = { language: 'es-ES', include_adult: false, sort_by: 'vote_count.desc', 'vote_count.gte': deck.minVotes, ...deck.params }
+			if (!deck.pagesLeft) {
+				const first = await tmdb('/discover/movie', { ...base, page: 1 })
+				if (!first.total_results) { deck.empty = true; continue }
+				deck.pagesLeft = shuffle(Array.from({ length: Math.min(first.total_pages || 1, 15) }, (_, i) => i + 1), random)
+			}
+			const pages = this.decks.length > 1 ? 1 : 2
+			for (let n = 0; n < pages && deck.pagesLeft.length; n++) {
+				const data = await tmdb('/discover/movie', { ...base, page: deck.pagesLeft.pop()! })
+				for (const m of data.results ?? []) {
+					if (!m.backdrop_path || !m.release_date || this.seen.has(m.id)) continue
+					this.seen.add(m.id)
+					this.pool.push({ id: m.id, title: m.title, original: m.original_title, year: Number(m.release_date.slice(0, 4)), poster: m.poster_path ?? undefined, backdrop: m.backdrop_path })
+				}
+			}
+			if (!deck.pagesLeft.length) deck.empty = true
+		}
+		if (!this.pool.length) throw new Error('No hay películas suficientes en las categorías elegidas.')
+		shuffle(this.pool, random)
+	}
+
+	private async draw(): Promise<Movie> {
+		if (this.pool.length < 2 && this.decks.some((d) => !d.empty)) await this.refill()
+		const movie = this.pool.pop()
+		if (!movie) throw new Error('Se han acabado las películas de estas categorías.')
+		return movie
+	}
+
+	/** Ficha (para la saga) e imágenes en una llamada. Solo fotogramas sin texto. */
+	private async loadFrames(movie: Movie) {
+		let paths: string[] = []
+		try {
+			const detail = await this.deps.tmdb(`/movie/${movie.id}`, { language: 'es-ES', append_to_response: 'images', include_image_language: 'null' })
+			paths = (detail.images?.backdrops ?? []).filter((b: any) => !b.iso_639_1).map((b: any) => b.file_path)
+			const collection = detail.belongs_to_collection
+			movie.saga = collection ? { id: collection.id, name: collection.name } : null
+		} catch {
+			// sin ficha seguimos con el fotograma principal
+		}
+		// El fotograma principal de TMDB suele ser el más icónico: se evita si hay alternativas
+		const alternatives = paths.filter((p) => p !== movie.backdrop)
+		if (alternatives.length >= 2) paths = alternatives
+		if (!paths.length) paths = [movie.backdrop]
+		shuffle(paths, this.deps.random)
+		return { main: paths[0], extra: paths.slice(1, 6) }
+	}
+
+	// ── Utilidades de estado ────────────────────────────────────────────────────
+
+	private nextTeam(id: number) {
+		return (id + 1) % this.snap.teams.length
+	}
+
+	private setActor(teamId: number, kind: ActorKind) {
+		this.snap.actor = teamId
+		this.snap.kind = kind
+	}
+
+	private showMainFrame() {
+		const turn = this.current!
+		this.snap.frame = { path: turn.main, zoomed: this.snap.opts.zoom && !turn.opened, pos: turn.pos, n: ++this.frameId }
+	}
+
+	private setGuess(msg: string, triesLeft: number, hinting = false) {
+		this.snap.guess = { msg, triesLeft, hinting, canHint: false, canOpen: false, stealable: false, answer: undefined }
+		this.refreshFlags()
+	}
+
+	/** Qué botones tienen sentido ahora mismo */
+	private refreshFlags() {
+		const s = this.snap
+		const turn = this.current!
+		const g = s.guess!
+		const ownersMove = s.kind === 'turn' && !g.hinting && !g.answer
+		g.canHint = ownersMove && !turn.hintUsed && (s.opts.trailer || turn.extra.length > 0 || s.opts.zoom)
+		g.canOpen = ownersMove && s.opts.zoom && !turn.opened && !turn.hintUsed
+		g.stealable = ownersMove && s.opts.steal && s.teams.length > 1
+	}
+
+	private award(team: Team, points: number) {
+		if (!points) return
+		team.score += points
+		this.fx('score', team.id, signed(points))
+	}
+
+	private log(text: string, tone: Tone) {
+		this.current!.log.push({ text, tone })
+	}
+
+	/** Los efectos se acumulan y viajan juntos en la siguiente instantánea */
+	private fx(kind: Fx['kind'], team?: number, text?: string) {
+		this.pendingFx.push({ id: ++this.fxId, kind, team, text })
+	}
+
+	private fail(message: string) {
+		this.snap.error = message
+		this.emit()
+	}
+
+	private emit() {
+		this.snap.v++
+		if (this.pendingFx.length) this.snap.fx = this.pendingFx
+		this.pendingFx = []
+		this.deps.onChange(structuredClone(this.snap))
+	}
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
+const toCard = (movie: Card): Card => ({ year: movie.year, title: movie.title })
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Algo ha fallado al hablar con TMDB.')
+
+function shuffle<T>(items: T[], random: () => number): T[] {
+	for (let i = items.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1))
+		;[items[i], items[j]] = [items[j], items[i]]
+	}
+	return items
+}
+
+/** Cartas y huecos de una línea. Entre dos cartas del mismo año no se ofrece hueco. */
+export function lineItems(timeline: Card[]): LineItem[] {
+	const items: LineItem[] = []
+	for (let slot = 0; slot <= timeline.length; slot++) {
+		const before = timeline[slot - 1]
+		const after = timeline[slot]
+		if (!(before && after && before.year === after.year)) {
+			const label = !before ? (after ? `Antes de ${after.year}` : 'Aquí') : !after ? `Después de ${before.year}` : `Entre ${before.year} y ${after.year}`
+			items.push({ slot, label })
+		}
+		if (after) items.push({ card: after })
+	}
+	return items
+}
