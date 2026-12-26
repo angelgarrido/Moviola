@@ -202,22 +202,25 @@ Formas: esquinas redondeadas generosas (10 a 18 px), paneles de cristal oscuro y
 
 Doce **butaqueros**, uno por equipo, con el cuerpo del color del equipo y un rasgo que los distingue: robot, alien, mago, dino, vampiro, vaquero, héroe, zombi, ninja, pulpo, tiburón y fantasma. Son arquetipos de género, no personajes de ninguna película.
 
-**Sienten la partida.** Dieciocho expresiones, que el juego elige según lo que pasa:
+**Sienten la partida.** Treinta y seis expresiones, cada una con su pequeña animación. Para que nada se repita, cada situación tiene varias y el juego elige una distinta cada vez (la misma en todos los dispositivos):
 
-| Cuándo | Expresión |
+| Cuándo | Expresiones posibles |
 | --- | --- |
-| Esperando su turno | Tranquilo; maquinando si le queda algún robo |
-| Le toca adivinar | Pensando; nervioso en la cuenta atrás, con la moviola o en el último intento |
-| Roba | Sigiloso |
-| Le roban | Sobresaltado y luego con odio |
-| Tiene un rebote | Ansioso |
-| Acierta | Eufórico |
-| Falla | Triste, enfadado o llorando, alternando |
-| Pierde puntos | Llorando |
-| Gana la partida | De fiesta |
-| No gana | Enfurruñado, con su nube |
+| Acierta | Eufórico, de fiesta, bailando, con estrellas en los ojos, muerto de risa, con gafas de sol, lanzando un beso |
+| Falla | Triste, enfadado, llorando, mareado, desinflado, congelado, con rabieta, mano en la cara |
+| Pierde puntos | Llorando, desinflado, con rabieta, mareado |
+| Roba | Sigiloso, malvado, chulo |
+| Le roban | Sobresaltado, traicionado, con odio; después, resentido mientras dura el robo |
+| Nervios (cuenta atrás, moviola, último intento) | Sudando, castañeteando los dientes, tragando saliva |
+| Le toca pensar | Pensando, dudando, con una idea |
+| Tiene un rebote | Ansioso, bailando, contento |
+| Espera su turno | Tranquilo, aburrido, silbando, dormido; maquinando si le queda algún robo |
+| Gana la partida | De fiesta, bailando, con gafas de sol, con estrellas en los ojos |
+| No gana | Enfurruñado, triste, desinflado, mano en la cara |
 
-**Tienen vida propia.** Parpadean siempre y, cuando están tranquilos, hacen gestos sueltos al azar: mirar a un lado y a otro, dar un saltito, menearse, asentir, estirarse, esconderse tras la butaca o dar una voltereta. Expresiones, gestos y personajes se combinan, así que rara vez se ven dos momentos iguales.
+Para añadir una variante basta con una fila en `FACES` y apuntarla en `MOOD_SETS` (`web/src/characters.ts`), más su animación en `style.css`.
+
+**Tienen vida propia.** Parpadean siempre y, cuando están tranquilos, hacen gestos sueltos al azar: mirar a un lado y a otro, dar un saltito, menearse, asentir, estirarse, esconderse tras la butaca o dar una voltereta. Personajes, expresiones y gestos se combinan, así que rara vez se ven dos momentos iguales.
 
 Normas:
 

@@ -122,6 +122,44 @@ button.pick[aria-pressed="true"]::before { content: "✓ "; }
 .mood-sleepy .chr-body { animation: snooze 3s ease-in-out infinite; }
 .mood-shocked .chr-body { animation: startle .5s cubic-bezier(.2, 1.6, .4, 1) both; }
 .mood-proud .chr-body, .mood-smug .chr-body { transform: scale(1.06); }
+.mood-dance .chr-body { animation: dance .7s ease-in-out infinite; }
+.mood-starstruck .chr-body { animation: float 1.2s ease-in-out infinite; }
+.mood-laugh .chr-body { animation: giggle .18s linear infinite; }
+.mood-cool .chr-body { animation: nodCool 1.1s ease-in-out infinite; }
+.mood-kiss .chr-body { animation: sway 1.4s ease-in-out infinite; }
+.mood-dizzy .chr-body { animation: wobble 1.1s ease-in-out infinite; }
+.mood-deflate .chr-body { animation: deflate 1.2s ease-out both; }
+.mood-frozen .chr-body { animation: jitter .12s linear infinite; filter: saturate(.45) brightness(1.15); }
+.mood-tantrum .chr-body { animation: stomp .28s ease-in-out infinite; }
+.mood-facepalm .chr-body { animation: slump .8s ease-out both; }
+.mood-evil .chr-body { animation: loom 1.4s ease-in-out infinite; }
+.mood-betrayed .chr-body { animation: sob .6s ease-in-out infinite; }
+.mood-chatter .chr-body { animation: jitter .1s linear infinite; }
+.mood-gulp .chr-body { animation: gulp 1.1s ease-in-out infinite; }
+.mood-idea .chr-body { animation: startle .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+.mood-hmm .chr-body { transform: rotate(6deg); }
+.mood-bored .chr-body { animation: snooze 4s ease-in-out infinite; }
+.mood-whistle .chr-body { animation: sway 2.2s ease-in-out infinite; }
+@keyframes dance { 0%, 100% { transform: translateX(-4px) rotate(-9deg); } 25% { transform: translateY(-5px); } 50% { transform: translateX(4px) rotate(9deg); } 75% { transform: translateY(-5px); } }
+@keyframes float { 50% { transform: translateY(-6px) scale(1.05); } }
+@keyframes giggle { 25% { transform: translateY(-1.5px) rotate(-2deg); } 75% { transform: translateY(1.5px) rotate(2deg); } }
+@keyframes nodCool { 50% { transform: translateY(2px) rotate(-4deg); } }
+@keyframes sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes wobble { 0%, 100% { transform: rotate(-10deg) translateX(-2px); } 50% { transform: rotate(10deg) translateX(2px); } }
+@keyframes deflate { to { transform: scaleY(.72) scaleX(1.12); } }
+@keyframes stomp { 50% { transform: translateY(-5px) scaleY(1.06); } }
+@keyframes slump { to { transform: translateY(4px) rotate(7deg) scaleY(.94); } }
+@keyframes loom { 50% { transform: scale(1.12) translateY(-2px); } }
+@keyframes gulp { 40% { transform: scaleY(.9); } 60% { transform: scaleY(1.05) translateY(-1px); } }
+.x-shades { animation: shadesDrop .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.x-float { animation: puff 1.4s ease-out infinite; }
+.x-orbit { transform-box: fill-box; transform-origin: 50% 300%; animation: orbit 1.2s linear infinite; }
+.x-hand { animation: slap .35s cubic-bezier(.2, 1.6, .4, 1) both; }
+.x-jaw { transform-box: fill-box; transform-origin: 50% 0; animation: jaw .18s linear infinite; }
+@keyframes shadesDrop { from { transform: translateY(-26px) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes orbit { from { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } to { transform: rotate(-18deg); } }
+@keyframes slap { from { transform: translateY(26px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes jaw { 50% { transform: scaleY(.8); } }
 @keyframes tilt { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
 @keyframes jitter { 25% { transform: translateX(-1.5px); } 75% { transform: translateX(1.5px); } }
 @keyframes cheer { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-9px) rotate(6deg) scaleY(1.08); } }
