@@ -148,7 +148,7 @@ export class Game {
 		s.error = undefined
 		this.emit()
 		try {
-			for (const team of s.teams) team.timeline.push(toCard(await this.draw())) // carta inicial, como en Hitster
+			for (const team of s.teams) team.timeline.push(toCard(await this.draw())) // each team starts with one card on its timeline
 		} catch (error) {
 			s.phase = 'lobby'
 			return this.fail(messageOf(error))

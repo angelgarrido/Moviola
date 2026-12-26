@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# This repository uses Git's SHA-256 object format. actions/checkout runs a plain (SHA-1)
+# `git init` and then can't fetch 64-character hashes, so each job checks out with plain git:
+# full history, all branches, and the ref under test (refs/pull/<n>/merge or refs/heads/main).
+# The repository is public, so no token is needed to fetch.
+env:
+  CHECKOUT: |
+    git init --quiet --object-format=sha256 .
+    git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+    git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' "+$GITHUB_REF:refs/ci/under-test"
+    git checkout --quiet --detach refs/ci/under-test
+    git log -1 --format='Checked out %H (%s)'
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        run: eval "$CHECKOUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run typecheck
+      - run: npm run build
+
+  # The author is the human: no AI attribution in commit messages or authorship (see CLAUDE.md).
+  attribution:
+    name: attribution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        run: eval "$CHECKOUT"
+      - name: Reject AI attribution in the new commits
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -n "$PUSH_BEFORE" ] && ! printf '%s' "$PUSH_BEFORE" | grep -qE '^0+$'; then
+            range="$PUSH_BEFORE..$GITHUB_SHA"
+          else
+            range="$GITHUB_SHA"
+          fi
+          pattern='co-authored-by:.*(claude|anthropic)|noreply@anthropic\.com|generated (with|by) \[?claude code|🤖 generated'
+          offenders=$(git log --format='%h %an <%ae> %cn <%ce>%n%B%n---' "$range" | grep -iE "$pattern" || true)
+          if [ -n "$offenders" ]; then
+            echo "::error::AI attribution found in commits ($range):"
+            echo "$offenders"
+            exit 1
+          fi
+          echo "No AI attribution in $range"
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        run: eval "$CHECKOUT"
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
