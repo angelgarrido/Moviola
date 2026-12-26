@@ -109,3 +109,32 @@ describe('when a phone should buzz', () => {
 		expect(attentionKey(snapshot({ guess: guess({ claimed: true, answer: { title: 'X' } }) }), 1)).toBe(uncover)
 	})
 })
+
+describe('a rebound on offer', () => {
+	const film = snapshot({ phase: 'rebound', guess: undefined, offer: { kind: 'rebound', from: 0 } })
+	const line = snapshot({ phase: 'rebound', guess: undefined, offer: { kind: 'lineRebound', from: 1, title: 'Tiburón' } })
+
+	it.each([
+		['the film', film, '¡Rebote! El primer equipo que lo pida se lo lleva · vale 2'],
+		['the line, with the title already out', line, '«Tiburón» · ¡Rebote de línea! El primer equipo que lo pida la coloca en la suya'],
+	])('the TV says %s is up for grabs', (_, s, text) => {
+		expect(tvLine(s)).toEqual({ text, tone: 'info' })
+	})
+
+	it.each([
+		['a rival, for the film', film, 1, 'Si la sabéis, pulsad «¡Rebote!»: solo se lo lleva el primero.'],
+		['a rival, for the line', line, 2, 'Si creéis que encaja en vuestra línea, pulsad «¡Rebote!»: solo el primero.'],
+		['the team that missed the film', film, 0, 'El rebote está en juego: a ver quién lo pide.'],
+		['the team that missed the gap', line, 1, 'El rebote está en juego: a ver quién lo pide.'],
+	])('the phone tells %s what to do', (_, s, team, text) => {
+		expect(padStep(s, team)).toEqual({ text, tone: 'info' })
+	})
+
+	it('buzzes every phone that can ask for it, and not the team that missed', () => {
+		expect(attentionKey(film, 1)).not.toBeNull()
+		expect(attentionKey(film, 2)).toBe(attentionKey(film, 1))
+		expect(attentionKey(film, 0)).toBeNull()
+		expect(attentionKey(line, 1)).toBeNull()
+		expect(attentionKey(line, 0)).not.toBeNull()
+	})
+})

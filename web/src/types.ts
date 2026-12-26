@@ -1,7 +1,8 @@
 // Contrato entre la pantalla (que ejecuta el juego) y los mandos y espectadores (que lo pintan).
 
 export type Role = 'host' | 'pad' | 'viewer'
-export type Phase = 'lobby' | 'loading' | 'guess' | 'place' | 'reveal' | 'pass' | 'end'
+/** `rebound`: a rebound is on offer and no team has asked for it yet (only with several rival teams) */
+export type Phase = 'lobby' | 'loading' | 'guess' | 'rebound' | 'place' | 'reveal' | 'pass' | 'end'
 /** Por qué actúa el equipo que tiene el control ahora mismo */
 export type ActorKind = 'turn' | 'rebound' | 'steal' | 'stealLine' | 'lineRebound'
 export type Tone = 'good' | 'bad' | 'info'
@@ -95,6 +96,11 @@ export interface Snapshot {
 		/** Voice mode: the title, once a rival has uncovered it so the room can judge the answer */
 		answer?: { title: string; saga?: string }
 	}
+	/**
+	 * A rebound up for grabs: any team but `from` may ask for it, and the first one gets it. `title`
+	 * comes only with a line rebound, when the guessing is over; the year never does.
+	 */
+	offer?: { kind: 'rebound' | 'lineRebound'; from: number; title?: string }
 	place?: {
 		msg: string
 		tone: Tone
@@ -129,6 +135,8 @@ export type Command =
 	| { a: 'hint' }
 	| { a: 'open' }
 	| { a: 'steal' }
+	/** Asks for the rebound on offer; the first team to ask gets it */
+	| { a: 'rebound' }
 	/** Voice mode: the acting team knows it and says it aloud */
 	| { a: 'know' }
 	/** Voice mode: a rival puts the title on screen to judge the answer */
