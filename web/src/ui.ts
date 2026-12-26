@@ -3,6 +3,7 @@
 import qrcode from 'qrcode-generator'
 import { type Announcement, announce } from './announce'
 import { imageUrl } from './api'
+import { padStep, tvLine } from './narrate'
 import { CATEGORIES } from './categories'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { CLUE_KINDS } from './clues'
@@ -30,14 +31,15 @@ const SKELETON = `
 <header class="marquee" id="marquee"></header>
 <div class="layout" id="layout">
 	<section class="stage">
-		<div class="screen closed" id="screen">
+		<p class="tv-line" id="tvLine" role="status"></p>
+		<div class="screen-box"><div class="screen closed" id="screen">
 			<div class="img" id="img"></div>
 			<div class="clue" id="clue" hidden></div>
 			<div class="trailer" id="trailer"></div>
 			<div class="curtain left"></div><div class="curtain right"></div>
 			<div class="leader" id="leader" hidden><span id="leaderNumber"></span></div>
 			<div class="burn" id="burn" hidden></div>
-		</div>
+		</div></div>
 	</section>
 	<aside class="side">
 		<section class="seats" id="seats"></section>
@@ -332,6 +334,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		else if (s.phase === 'place') html = placeHtml(s)
 		else if (s.phase === 'reveal') html = revealHtml(s)
 		else if (s.phase === 'pass') html = passHtml(s)
+		// On a phone, the first thing to read is what your team should do now
+		const step = ctx.role === 'pad' && !s.error ? padStep(s, ctx.team) : null
+		if (step) html = `<p class="step ${step.tone}">${esc(step.text)}</p>${html}`
 		const repainted = setHtml('controls', html)
 		const msg = root.querySelector('#msg')
 		if (msg) msg.textContent = s.guess?.msg ?? ''
@@ -608,6 +613,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		$('full').hidden = inGame
 		renderMarquee(s)
 		if (inGame) {
+			const line = tvLine(s)
+			setHtml('tvLine', line ? `<span class="${line.tone}">${esc(line.text)}</span>` : '')
 			renderStage(s, previous)
 			renderSeats(s)
 			renderControls(s)

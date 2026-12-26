@@ -374,6 +374,23 @@ describe('pista y fin de partida', () => {
 	})
 })
 
+describe('what the answer is worth right now', () => {
+	it('starts at 3, drops to 2 with the wider shot and 1 with the moviola', async () => {
+		const { game, s } = await newGame({ steal: false, zoom: true, clues: ['frame'] })
+		expect(s.guess?.worth).toBe(POINTS.clean)
+		await game.command(0, { a: 'open' })
+		expect(s.guess?.worth).toBe(POINTS.opened)
+		await game.command(0, { a: 'hint' })
+		expect(s.guess?.worth).toBe(POINTS.hinted)
+	})
+
+	it('a rebound is worth the rebound points', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, { a: 'giveup' })
+		expect([s.kind, s.guess?.worth]).toEqual(['rebound', POINTS.rebound])
+	})
+})
+
 describe('choosing a gap before placing', () => {
 	it('the placing team aims at a gap and everyone sees it, without placing yet', async () => {
 		const { game, s } = await newGame({ steal: false })
