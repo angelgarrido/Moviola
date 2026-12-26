@@ -126,6 +126,13 @@ const SOUNDS: Record<SoundKind, Sound[]> = {
 		(a, t) => { tone(a, t, 130, 0.3, { type: 'sine', volume: 0.4, slideTo: 60 }); noise(a, t, 0.12, { filter: 300, volume: 0.3 }) }, // thud
 		(a, t) => notes(a, t, [494, 349], 0.16, { type: 'square', volume: 0.12 }), // two notes down
 	],
+	know: [
+		(a, t) => { tone(a, t, 440, 0.12, { type: 'square', volume: 0.14 }); tone(a, t + 0.12, 660, 0.35, { type: 'square', volume: 0.14 }) }, // game-show buzz-in
+		(a, t) => notes(a, t, [880, 1319], 0.08, { type: 'sine' }), // bright ding
+	],
+	uncover: [
+		(a, t) => { for (let i = 0; i < 8; i++) noise(a, t + i * 0.05, 0.04, { filter: 900, volume: 0.25 }); [392, 523, 659].forEach((f) => tone(a, t + 0.42, f, 0.7, { volume: 0.14 })) }, // drum roll and chord
+	],
 	steal: [
 		(a, t) => { noise(a, t, 0.25, { filter: 500, volume: 0.5 }); tone(a, t, 90, 0.35, { type: 'sine', volume: 0.5, slideTo: 45 }) }, // hard hit
 		(a, t) => { noise(a, t, 0.35, { filter: 400, sweepTo: 4000, volume: 0.3 }); noise(a, t + 0.33, 0.2, { filter: 600, volume: 0.5 }) }, // whoosh and hit

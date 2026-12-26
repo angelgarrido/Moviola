@@ -82,7 +82,9 @@ export interface Snapshot {
 		canOpen: boolean
 		hinting: boolean
 		stealable: boolean
-		/** Solo en voz alta, cuando ya se ha enseñado la respuesta */
+		/** Voice mode: the acting team said «¡Lo sé!» and is saying the title aloud; a rival uncovers it */
+		claimed?: boolean
+		/** Voice mode: the title, once a rival has uncovered it so the room can judge the answer */
 		answer?: { title: string; saga?: string }
 	}
 	place?: {
@@ -102,7 +104,7 @@ export interface Snapshot {
 export interface Fx {
 	id: number
 	/** `correct` and `wrong` are about the movie; `placed` and `misplaced` about the timeline */
-	kind: 'correct' | 'wrong' | 'placed' | 'misplaced' | 'steal' | 'rebound' | 'score' | 'end'
+	kind: 'correct' | 'wrong' | 'placed' | 'misplaced' | 'know' | 'uncover' | 'steal' | 'rebound' | 'score' | 'end'
 	team?: number
 	text?: string
 }
@@ -113,8 +115,14 @@ export type Command =
 	| { a: 'hint' }
 	| { a: 'open' }
 	| { a: 'steal' }
-	| { a: 'show' }
-	| { a: 'judge'; v: 'right' | 'wrong' | 'saga' | 'rebound' }
+	/** Voice mode: the acting team knows it and says it aloud */
+	| { a: 'know' }
+	/** Voice mode: a rival puts the title on screen to judge the answer */
+	| { a: 'uncover' }
+	/** Voice mode: a rival's verdict on the answer it just heard */
+	| { a: 'judge'; v: 'right' | 'wrong' | 'saga' }
+	/** «No lo sé» on the timeline: the team doesn't place the card */
+	| { a: 'skip' }
 	| { a: 'aim'; i: number }
 	| { a: 'slot'; i: number }
 	| { a: 'next' }

@@ -24,14 +24,16 @@ export const HEADLINES: Record<AnnouncedKind, string[]> = {
 	wrong: ['¡Fallo!', '¡Ay, no!', '¡Frío, frío!', '¡Corten!'],
 	placed: ['¡En su sitio!', '¡Bien colocada!', '¡Año clavado!'],
 	misplaced: ['¡Fuera de sitio!', '¡Año equivocado!', '¡Se ha colado!'],
+	know: ['¡Lo sé!', '¡Lo sabemos!', '¡Esta la sé!'],
+	uncover: [], // the title itself is the headline
 	steal: ['¡Robo!'],
 	rebound: ['¡Rebote!'],
 	end: ['¡Fin!'],
 }
 
 /** When one change brings several, the most important one leads the card */
-const PRIORITY: AnnouncedKind[] = ['end', 'steal', 'correct', 'placed', 'misplaced', 'wrong', 'rebound']
-const TONE: Record<AnnouncedKind, Tone> = { correct: 'good', placed: 'good', end: 'good', wrong: 'bad', misplaced: 'bad', steal: 'info', rebound: 'info' }
+const PRIORITY: AnnouncedKind[] = ['end', 'steal', 'correct', 'placed', 'misplaced', 'wrong', 'rebound', 'uncover', 'know']
+const TONE: Record<AnnouncedKind, Tone> = { correct: 'good', placed: 'good', end: 'good', wrong: 'bad', misplaced: 'bad', steal: 'info', rebound: 'info', know: 'info', uncover: 'info' }
 const BIG = new Set<AnnouncedKind>(['correct', 'steal', 'end'])
 
 export function announce(s: Snapshot, effects: Fx[]): Announcement | null {
@@ -39,7 +41,8 @@ export function announce(s: Snapshot, effects: Fx[]): Announcement | null {
 	if (!lead) return null
 	const kind = lead.kind as AnnouncedKind
 	const variants = HEADLINES[kind]
-	const headline = kind === 'steal' || kind === 'rebound' ? (lead.text ?? variants[0]) : variants[lead.id % variants.length]
+	const fromText = kind === 'steal' || kind === 'rebound' || kind === 'uncover'
+	const headline = fromText ? (lead.text ?? variants[0] ?? '') : variants[lead.id % variants.length]
 	const team = kind === 'end' ? winnerOf(s)?.id : lead.team
 	return { id: lead.id, kind, headline, detail: detailOf(s, effects, lead), team, tone: TONE[kind], big: BIG.has(kind) }
 }
@@ -52,6 +55,8 @@ function detailOf(s: Snapshot, effects: Fx[], lead: Fx): string {
 	}
 	if (lead.kind === 'steal') return `${name(lead.team)} roba a ${name(s.owner)}`
 	if (lead.kind === 'rebound') return `para ${name(lead.team)}`
+	if (lead.kind === 'know') return `${name(lead.team)} · ¡decidlo en voz alta!`
+	if (lead.kind === 'uncover') return `¿Lo ha dicho bien ${name(lead.team)}?`
 	const points = effects.filter((fx) => fx.kind === 'score' && fx.team === lead.team).map((fx) => fx.text ?? '')
 	const rebound = effects.find((fx) => fx.kind === 'rebound')
 	const parts = [name(lead.team), ...points]

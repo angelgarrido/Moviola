@@ -44,6 +44,17 @@ describe('announcer card', () => {
 		expect(card).toMatchObject({ kind: 'rebound', headline: '¡Rebote!', detail: 'para Equipo B', big: false })
 	})
 
+	it('«¡Lo sé!» asks the team to say it aloud', () => {
+		const card = announce(snapshot(), [fx('know', 0)])
+		expect(card).toMatchObject({ kind: 'know', team: 0, tone: 'info', big: false, detail: 'Equipo A · ¡decidlo en voz alta!' })
+		expect(HEADLINES.know).toContain(card!.headline)
+	})
+
+	it('uncovering shows the title big, so the room can judge the answer', () => {
+		const card = announce(snapshot(), [fx('uncover', 1, 'La película secreta')])
+		expect(card).toMatchObject({ kind: 'uncover', team: 1, headline: 'La película secreta', detail: '¿Lo ha dicho bien Equipo B?' })
+	})
+
 	it('a steal names the thief and the team robbed', () => {
 		const card = announce({ ...snapshot(), owner: 0 }, [fx('steal', 1, '¡Robo!')])
 		expect(card).toMatchObject({ headline: '¡Robo!', detail: 'Equipo B roba a Equipo A' })

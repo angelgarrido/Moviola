@@ -14,7 +14,7 @@ Last reviewed: 2026-12-26.
 
 | What | Where |
 | --- | --- |
-| Show the whole timeline on the TV and confirm the chosen gap | PR [#15](https://github.com/angelgarrido/moviola/pull/15), issue [#10](https://github.com/angelgarrido/moviola/issues/10) |
+| Voice mode: «¡Lo sé!», a rival judges, and new scoring | PR [#20](https://github.com/angelgarrido/moviola/pull/20), issue [#9](https://github.com/angelgarrido/moviola/issues/9) |
 
 ## 2. Make it real: first deploy and a game with phones
 
@@ -32,15 +32,13 @@ Things to look at while doing it:
 
 ## 3. Voice mode as the main way to play
 
-Issue [#9](https://github.com/angelgarrido/moviola/issues/9): a «¡Lo sé!» buzzer, the rival team judges the answer, and new scoring. This is the heart of the game (a group game played aloud), so it comes right after the first real test, which will show how the current voice mode feels with people in a room.
+Issue [#9](https://github.com/angelgarrido/moviola/issues/9), in review as PR [#20](https://github.com/angelgarrido/moviola/pull/20): a «¡Lo sé!» buzzer, a rival judges the answer, and new scoring. This is the heart of the game (a group game played aloud); the first real game will show how it feels with people in a room.
 
 ## 4. Robustness before showing it to anyone outside
 
-No issues yet.
-
-- **Keep the game when the screen reloads.** Today a reload loses the game. Saving the engine state in the browser of the screen is enough; no database.
-- **Limit `POST /rooms`.** It is public; rate-limit it before the address spreads.
-- **Retire the old `index.html`** and GitHub Pages once the new domain works, so there is one Moviola.
+- **Keep the game when the screen reloads** ([#17](https://github.com/angelgarrido/moviola/issues/17)). Today a reload loses the game. Saving the engine state in the browser of the screen is enough; no database.
+- **Limit `POST /rooms`** ([#18](https://github.com/angelgarrido/moviola/issues/18)). It is public; rate-limit it before the address spreads. The issue lists the options; one needs choosing.
+- **Retire the old `index.html`** ([#19](https://github.com/angelgarrido/moviola/issues/19)) and GitHub Pages once the new domain works, so there is one Moviola.
 
 ## 5. More kinds of rounds
 

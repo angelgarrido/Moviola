@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoTmdb } from '../demo'
 import { Game, POINTS, lineItems, type Deps } from '../game'
-import type { ClueKind, Options, Snapshot, Tmdb } from '../types'
+import type { ClueKind, Command, Options, Snapshot, Tmdb } from '../types'
 
 /** Azar determinista para que cada prueba sea repetible */
 function seeded(seed: number) {
@@ -91,7 +91,7 @@ describe('turno normal', () => {
 		expect(s.guess?.msg).toContain('misma saga')
 		await game.command(owner, { a: 'giveup' })
 		await game.command(owner, { a: 'slot', i: slotFor(game, owner, false) })
-		expect(s.teams[owner].score).toBe(before + POINTS.saga)
+		expect(s.teams[owner].score).toBe(before + POINTS.saga + POINTS.misplaced)
 	})
 })
 
@@ -101,6 +101,7 @@ describe('rebote de película', () => {
 		await game.command(0, wrongGuess(game))
 		await game.command(0, wrongGuess(game))
 		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 1, 'rebound'])
+		expect(s.teams[0].score).toBe(POINTS.wrong)
 		await game.command(1, rightGuess(game))
 		expect(s.teams[1].score).toBe(POINTS.rebound)
 		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn']) // el dueño del turno sigue colocando
@@ -123,7 +124,7 @@ describe('rebote de línea', () => {
 		expect([s.phase, s.actor, s.kind]).toEqual(['place', 1, 'lineRebound'])
 		await game.command(1, { a: 'slot', i: slotFor(game, 1, true) })
 		expect(s.phase).toBe('reveal')
-		expect(s.teams[0].score).toBe(POINTS.clean) // conserva los puntos de adivinar
+		expect(s.teams[0].score).toBe(POINTS.clean + POINTS.misplaced) // keeps the guessing points, pays for the wrong gap
 		expect(s.teams[1].score).toBe(POINTS.placed)
 		expect(s.teams[1].timeline).toHaveLength(2)
 	})
@@ -144,7 +145,7 @@ describe('robo', () => {
 		expect(s.teams[1].timeline).toHaveLength(2)
 	})
 
-	it('fallar el robo resta 2 y devuelve el turno a su dueño con sus intentos', async () => {
+	it('a failed steal costs 3 and returns the turn to its owner with its tries', async () => {
 		const { game, s } = await newGame()
 		await game.command(0, wrongGuess(game))
 		await game.command(1, { a: 'steal' })
@@ -153,7 +154,7 @@ describe('robo', () => {
 		expect([s.phase, s.actor, s.kind, s.guess?.triesLeft]).toEqual(['guess', 0, 'turn', 1])
 	})
 
-	it('el ladrón que coloca mal pierde 2 y la línea rebota al siguiente', async () => {
+	it('a thief who places in the wrong gap loses 3 and the line rebounds to the next team', async () => {
 		const { game, s } = await newGame()
 		await game.command(1, { a: 'steal' })
 		await game.command(1, rightGuess(game))
@@ -182,16 +183,168 @@ describe('robo', () => {
 	})
 })
 
-describe('voz alta', () => {
-	it('enseña la respuesta y el grupo decide', async () => {
-		const { game, s } = await newGame({ aloud: true, steal: false })
-		await game.command(0, rightGuess(game)) // escribir no vale en voz alta
-		expect(s.phase).toBe('guess')
-		await game.command(0, { a: 'show' })
+describe('voice mode: «¡Lo sé!» and a rival judges', () => {
+	const voice = (options: Partial<Options> = {}, teams = 2) => newGame({ aloud: true, steal: false, ...options }, teams)
+	const kinds = (snapshots: Snapshot[]) => (snapshots.at(-1)?.fx ?? []).map((fx) => fx.kind)
+
+	it('«¡Lo sé!» tells the room the team knows, without putting the title in the snapshot', async () => {
+		const { game, s, snapshots } = await voice()
+		await game.command(0, rightGuess(game)) // typing doesn't count when answering aloud
+		expect(s.guess?.claimed).toBeFalsy()
+		await game.command(0, { a: 'know' })
+		expect([s.phase, s.actor, s.guess?.claimed, s.guess?.answer]).toEqual(['guess', 0, true, undefined])
+		expect(kinds(snapshots)).toEqual(['know'])
+		expect(JSON.stringify(snapshots.at(-1))).not.toContain(`"${secret(game).title}"`)
+	})
+
+	it('only a rival uncovers the title, and only after «¡Lo sé!»', async () => {
+		const { game, s, snapshots } = await voice()
+		await game.command(1, { a: 'uncover' })
+		expect(s.guess?.answer).toBeUndefined()
+		await game.command(0, { a: 'know' })
+		await game.command(0, { a: 'uncover' }) // the team that answers can't uncover it
+		expect(s.guess?.answer).toBeUndefined()
+		await game.command(1, { a: 'uncover' })
 		expect(s.guess?.answer?.title).toBe(secret(game).title)
-		await game.command(0, { a: 'judge', v: 'rebound' })
-		expect(s.teams[1].score).toBe(POINTS.rebound)
+		expect(snapshots.at(-1)?.fx?.map((fx) => [fx.kind, fx.text])).toEqual([['uncover', secret(game).title]])
+	})
+
+	it.each([
+		['right', POINTS.clean + POINTS.placed],
+		['saga', POINTS.saga + POINTS.placed],
+		['wrong', POINTS.wrong + POINTS.placed],
+	] as const)('a rival judging %s scores the team in turn and goes straight to placing (no rebound once the title is out)', async (verdict, total) => {
+		const { game, s } = await voice({}, 3)
+		await game.command(0, { a: 'know' })
+		await game.command(2, { a: 'uncover' })
+		await game.command(0, { a: 'judge', v: 'right' }) // the answering team can't judge itself
+		expect(s.phase).toBe('guess')
+		await game.command(2, { a: 'judge', v: verdict })
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn'])
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.teams.map((t) => t.score)).toEqual([total, 0, 0])
+	})
+
+	it('after «¡Lo sé!» the team can no longer ask for help, give up or be robbed', async () => {
+		const { game, s } = await voice({ steal: true, zoom: true })
+		await game.command(0, { a: 'know' })
+		expect([s.guess?.canHint, s.guess?.canOpen, s.guess?.stealable]).toEqual([false, false, false])
+		await game.command(0, { a: 'giveup' })
+		await game.command(1, { a: 'steal' })
+		expect([s.phase, s.actor, s.kind, s.teams[1].steals]).toEqual(['guess', 0, 'turn', 2])
+	})
+
+	it('«No lo sé» costs nothing and gives the next team a rebound it plays aloud too', async () => {
+		const { game, s, snapshots } = await voice()
+		await game.command(0, { a: 'giveup' })
+		expect([s.phase, s.actor, s.kind, s.teams[0].score]).toEqual(['guess', 1, 'rebound', 0])
+		expect(kinds(snapshots)).toEqual(['rebound']) // not shown as a fail
+		await game.command(1, { a: 'know' })
+		await game.command(0, { a: 'uncover' })
+		await game.command(0, { a: 'judge', v: 'wrong' })
+		expect([s.phase, s.actor, s.teams[1].score]).toEqual(['place', 0, POINTS.wrong])
+	})
+
+	it('a thief who claims and is judged wrong loses 3', async () => {
+		const { game, s } = await voice({ steal: true })
+		await game.command(1, { a: 'steal' })
+		await game.command(1, { a: 'know' })
+		await game.command(0, { a: 'uncover' })
+		await game.command(0, { a: 'judge', v: 'wrong' })
+		expect([s.phase, s.actor, s.teams[1].score]).toEqual(['place', 0, POINTS.stealPenalty])
+	})
+
+	it.each([
+		['an unknown verdict, like the old «rebound»', 'turn', 'rebound'],
+		['a missing verdict', 'turn', undefined],
+		['«saga» for a rebound', 'rebound', 'saga'],
+	])('ignores %s instead of counting it as wrong', async (_, kind, verdict) => {
+		const { game, s } = await voice()
+		if (kind === 'rebound') await game.command(0, { a: 'giveup' })
+		const answering = s.actor
+		const rival = answering === 0 ? 1 : 0
+		await game.command(answering, { a: 'know' })
+		await game.command(rival, { a: 'uncover' })
+		await game.command(rival, { a: 'judge', v: verdict } as unknown as Command)
+		expect([s.phase, s.actor, s.teams[answering].score]).toEqual(['guess', answering, 0])
+	})
+
+	it('ignores «saga» when the movie has no saga', async () => {
+		const { game, s } = await voice()
+		expect((game as any).current.movie.saga).toBeFalsy() // the first demo movie has no saga
+		await game.command(0, { a: 'know' })
+		await game.command(1, { a: 'uncover' })
+		await game.command(1, { a: 'judge', v: 'saga' })
+		expect([s.phase, s.teams[0].score]).toEqual(['guess', 0])
+	})
+
+	it('with a single team there is no rival, so the team uncovers and judges itself', async () => {
+		const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
+		game.removeLastTeam() // a game starts with two teams
+		game.setOptions({ aloud: true, steal: false })
+		await game.start()
+		const s = game.snap
+		expect(s.teams).toHaveLength(1)
+		await game.command(0, { a: 'know' })
+		await game.command(0, { a: 'uncover' })
+		await game.command(0, { a: 'judge', v: 'right' })
 		expect([s.phase, s.actor]).toEqual(['place', 0])
+	})
+})
+
+describe('scoring for wrong answers and «No lo sé»', () => {
+	it('typing: one wrong title and then «No lo sé» costs nothing; only two wrong titles cost 1', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, wrongGuess(game))
+		await game.command(0, { a: 'giveup' })
+		expect([s.actor, s.kind, s.teams[0].score]).toEqual([1, 'rebound', 0])
+	})
+
+	it.each([
+		['a wrong title', true, POINTS.wrong],
+		['«Paso»', false, 0],
+	])('the rebound team that answers with %s scores the matching points', async (_, answers, points) => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, { a: 'giveup' })
+		await game.command(1, answers ? wrongGuess(game) : { a: 'giveup' })
+		expect([s.phase, s.actor, s.teams[1].score]).toEqual(['place', 0, points])
+	})
+
+	it.each([
+		['the team in turn', 'turn', [POINTS.clean + POINTS.misplaced, 0]],
+		['a line rebound', 'lineRebound', [POINTS.clean + POINTS.misplaced, 0]], // the rebound team's wrong gap costs nothing
+	] as const)('a wrong gap for %s scores the matching points', async (_, kind, scores) => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		if (kind === 'lineRebound') await game.command(1, { a: 'slot', i: slotFor(game, 1, false) })
+		expect(s.teams.map((t) => t.score)).toEqual(scores)
+	})
+	it.each([
+		['the team in turn', 'turn', [POINTS.clean, 0], ['place', 1, 'lineRebound']],
+		['a line rebound', 'lineRebound', [POINTS.clean + POINTS.misplaced, 0], ['reveal', 0, 'turn']],
+	] as const)('«No lo sé» on the timeline: %s scores nothing for the gap and moves on as after a wrong gap', async (_, kind, scores, next) => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		if (kind === 'lineRebound') await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		await game.command(s.actor, { a: 'skip' })
+		expect(s.teams.map((t) => t.score)).toEqual(scores)
+		expect([s.phase, s.actor, s.kind]).toEqual(next)
+	})
+
+	it('a thief who says «No lo sé» on the timeline keeps the stolen points and the line rebounds', async () => {
+		const { game, s } = await newGame()
+		await game.command(1, { a: 'steal' })
+		await game.command(1, rightGuess(game))
+		await game.command(1, { a: 'skip' })
+		expect([s.phase, s.actor, s.kind, s.teams[1].score]).toEqual(['place', 0, 'lineRebound', POINTS.clean])
+	})
+
+	it('only the placing team can say «No lo sé» on the timeline', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(1, { a: 'skip' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn'])
 	})
 })
 
@@ -201,8 +354,8 @@ describe('pista y fin de partida', () => {
 		await game.command(0, { a: 'hint' })
 		expect(s.guess?.hinting).toBe(false)
 		await game.command(0, rightGuess(game))
-		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
-		expect(s.teams[0].score).toBe(POINTS.hinted)
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.teams[0].score).toBe(POINTS.hinted + POINTS.placed)
 	})
 
 	it('pasa por la claqueta entre turnos y termina tras las rondas', async () => {
@@ -351,8 +504,8 @@ describe('quiz clues', () => {
 		expect([people(), s.guess!.canOpen, s.guess!.canHint]).toEqual([6, false, false])
 		expect(s.guess!.hinting).toBe(false)
 		await game.command(0, rightGuess(game))
-		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
-		expect(s.teams[0].score).toBe(POINTS.hinted)
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.teams[0].score).toBe(POINTS.hinted + POINTS.placed)
 	})
 
 	it.each([
@@ -363,8 +516,8 @@ describe('quiz clues', () => {
 		const { game, s } = await newGame({ clues: ['synopsis'] })
 		for (const help of helps) await game.command(0, { a: help })
 		await game.command(0, rightGuess(game))
-		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
-		expect(s.teams[0].score).toBe(points)
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.teams[0].score).toBe(points + POINTS.placed)
 	})
 
 	it('only the team whose turn it is can ask for more clues', async () => {
