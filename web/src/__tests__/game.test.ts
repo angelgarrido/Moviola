@@ -789,6 +789,26 @@ describe('time to answer', () => {
 	})
 })
 
+describe('the title once the guessing ends', () => {
+	it.each([
+		['nobody knew it', async (game: Game) => { await game.command(0, { a: 'giveup' }); await game.command(1, { a: 'giveup' }) }],
+		['the team in turn guessed it', async (game: Game) => { await game.command(0, rightGuess(game)) }],
+	])('shows the title while placing when %s, but never the year', async (_, play) => {
+		const { game, s } = await newGame({ steal: false })
+		const { title, year } = secret(game)
+		await play(game)
+		expect([s.phase, s.place?.title]).toEqual(['place', title])
+		expect(Object.keys(s.place!)).not.toContain('year')
+		expect(JSON.stringify(s.place)).not.toContain(String(year))
+	})
+
+	it('keeps the title hidden while anyone can still guess', async () => {
+		const { game, snapshots } = await newGame({ steal: false })
+		await game.command(0, { a: 'giveup' }) // the rebound can still guess
+		expect(JSON.stringify(snapshots.at(-1))).not.toContain(`"${secret(game).title}"`)
+	})
+})
+
 describe('choosing a gap before placing', () => {
 	it('the placing team aims at a gap and everyone sees it, without placing yet', async () => {
 		const { game, s } = await newGame({ steal: false })

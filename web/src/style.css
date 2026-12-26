@@ -375,6 +375,9 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 @keyframes toastIn { from { transform: translateY(16px); opacity: 0; } }
 @keyframes toastOut { to { opacity: 0; transform: translateY(-8px); } }
 
+/* While placing: the film it was, now that nobody can guess it */
+.place-title { font-family: var(--display); font-size: clamp(26px, min(3.2vw, 5vh), 46px); letter-spacing: .03em; line-height: 1.05; color: var(--amber); overflow-wrap: anywhere; }
+
 /* Mando: todo en una columna y el botón de robo bien a mano */
 .role-pad .marquee { grid-template-columns: 1fr; text-align: center; }
 .role-pad .marquee .brand { display: none; }

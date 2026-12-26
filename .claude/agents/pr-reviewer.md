@@ -18,7 +18,7 @@ The root `CLAUDE.md` (principles, critical rules, architecture) and `README.md` 
 ## Is the change:
 
 1. **Correct?** Logic, branches, phase transitions (`lobby → loading → guess → place → reveal → pass → end`), scoring against `POINTS` and the README rules, async mistakes in `Game`, unintended mutation of `snap`.
-2. **True to the contract?** `types.ts` and both sides that use it stay in sync. No title or year in the snapshot before `reveal`. Pads and viewers decide nothing. `v` goes up with each change.
+2. **True to the contract?** `types.ts` and both sides that use it stay in sync. No year in the snapshot before `reveal`, and no title while someone can still guess. Pads and viewers decide nothing. `v` goes up with each change.
 3. **Following the conventions?** The engine stays free of the DOM and the network (everything comes through `Deps`). The two hand-copied duplicates (`Role`, topic format) still match. Text players see is in Spanish; identifiers, new comments and commits are in English. Code style is followed. A convention finding must cite a rule in `CLAUDE.md` or a clear local pattern, not a preference.
 4. **Tested?** Follows "Testing and coverage" in `CLAUDE.md`: a new or changed rule has a test in `web/src/__tests__/game.test.ts` whose assertions would fail if the code were wrong, including what must *not* happen. No test was weakened or skipped, and the coverage floor was not lowered.
 5. **Simple?** Flag duplicated logic, reimplemented helpers, needless abstraction, and dead code the change adds. Never flag clear code for being longer; do flag code compressed at the expense of comprehension.

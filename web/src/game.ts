@@ -742,7 +742,8 @@ export class Game {
 			kind === 'stealLine' ? `Colocadla en vuestra línea: +${POINTS.placed} si encaja, ${POINTS.stealPenalty} si no. «No lo sé» no resta.`
 			: kind === 'lineRebound' ? `Rebote de línea: si encaja en la vuestra, os la quedáis y +${POINTS.placed}. Fallar no resta.`
 			: `Colocadla en vuestra línea de tiempo por año de estreno: +${POINTS.placed} si encaja, ${POINTS.misplaced} si no. «No lo sé» no resta.`
-		s.place = { msg: last?.text ?? '', tone: last?.tone ?? 'info', help, line: lineItems(s.teams[teamId].timeline) }
+		// The guessing is over, so the title can be said; the year is what the timeline is about
+		s.place = { msg: last?.text ?? '', tone: last?.tone ?? 'info', help, line: lineItems(s.teams[teamId].timeline), title: turn.movie.title }
 		this.emit()
 	}
 

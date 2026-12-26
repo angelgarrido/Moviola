@@ -36,6 +36,11 @@ describe('TV line', () => {
 		expect(tvLine(s)).toEqual({ text, tone })
 	})
 
+	it('puts the title first once the guessing is over', () => {
+		const s = snapshot({ phase: 'place', guess: undefined, place: { msg: 'Rojos no la sabe.', tone: 'info', help: '', line: [], title: 'Tiburón' } })
+		expect(tvLine(s)?.text).toBe('«Tiburón» · Rojos no la sabe · ahora coloca Rojos')
+	})
+
 	it('says who places a line rebound', () => {
 		const s = snapshot({ phase: 'place', actor: 1, kind: 'lineRebound', guess: undefined, place: { msg: 'Rojos la coloca mal: -1.', tone: 'bad', help: '', line: [] } })
 		expect(tvLine(s)?.text).toBe('✗ Rojos la coloca mal: -1 · rebote de línea para Azules')

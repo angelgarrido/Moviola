@@ -17,7 +17,7 @@ You are an adversarial reviewer. Your job is to **check the change by trying to 
 - **Scoring and rules:** compare against the "Reglas" section of the README. Check points by attempt, the saga bonus, line rebounds, the steal penalty, steals running out, an empty timeline, repeated years, the last round.
 - **Edge cases:** 1 team and `MAX_TEAMS`, a category with no movies, a TMDB error or empty response, titles with accents and symbols (`norm`), `rounds` at its limit.
 - **Screen ↔ pad sync:** snapshots arriving out of order or late (`v`), effects (`fx`) repeated or lost, a pad joining mid-game, the heartbeat, a pad that disappears.
-- **Leaks:** does the title or year appear in the snapshot before `reveal` along any path, including errors and the log?
+- **Leaks:** does the year appear in the snapshot before `reveal`, or the title while someone can still guess (before it is uncovered or the placement starts), along any path, including errors and the log?
 - **Regressions:** does the change break a neighbouring rule that shares state in `Game`?
 
 ## Procedure

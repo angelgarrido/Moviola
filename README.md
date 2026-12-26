@@ -75,6 +75,7 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
   - Reparto: primero tres secundarios, después dos más y al final el protagonista. Si solo ponen la voz (películas de animación o papeles de voz), la foto lleva la marca «Voz».
   - Personajes: primero dos personajes secundarios; después la década («Años 80») y quién la dirige, y al final el personaje protagonista. Se saltan los vacíos y los que hacen de sí mismos.
   - Sinopsis: la primera frase; después entera, y al final los géneros y el protagonista. El título se tapa en los textos.
+- En cuanto se acaba la adivinanza (se acierte o no), la pantalla muestra el título para que todos sepan qué película era; el año sigue oculto hasta el final, porque es lo que se coloca.
 - Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas; −1 si el hueco es otro; «No lo sé» no suma ni resta. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
 - Rebote de película: si el equipo dice «No lo sé» o falla escribiendo, el siguiente tiene un intento por 2 puntos; fallarlo resta 1. Con el título ya destapado no hay rebote.
 - Rebote de línea: si la coloca mal o dice «No lo sé», el siguiente puede colocarla en la suya (+2 y se la queda; fallar no resta).

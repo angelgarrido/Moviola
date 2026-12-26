@@ -19,7 +19,7 @@ Your question: **"Does this change give someone a realistic way across a trust b
 - **Authorizer and topics** (`authorizer.ts`, `topics.ts`): host publishes `state` and reads `cmd`; pad publishes `cmd` and reads `state`; viewer only reads. Nobody may publish or subscribe outside their own room, and no wildcard may slip in through the room code.
 - **API** (`api.ts`): `POST /rooms` is public, and joining can only issue `pad`/`viewer`, never `host`. The TMDB proxy is a server-side request: can an attacker change the path, the query or the host outside `TMDB_ALLOWED`? Does the TMDB key ever leave the server (response, error, log)?
 - **Within a room:** what arrives over `cmd` is untrusted. A `PadMessage` declares its own `team` and `pad`. Can a pad act for another team, push the host into an invalid state, or decide something only the host should?
-- **Snapshot:** it is public within the room. No title, year or other secret before `reveal`.
+- **Snapshot:** it is public within the room. No year or other secret before `reveal`, and no title while someone can still guess (it becomes public when uncovered or once the placement starts).
 - **Rendering** (`ui.ts`, `main.ts` use `innerHTML`): every value that comes from a player, TMDB or the network must go through escaping before it reaches HTML, attributes included (`style="--c:…"`, `data-*`).
 - **Secrets and configuration:** no secret in the bundle (only the public `VITE_*` values), and CORS stays limited to the domain and localhost.
 
