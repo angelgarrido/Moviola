@@ -20,7 +20,7 @@ Last reviewed: 2026-12-26.
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Repository | <https://github.com/angelgarrido/moviola> | Public. Renamed from `Moviola` on 2026-12-26; GitHub redirects the old URL. Default branch `main`. |
+| Repository | <https://github.com/angelgarrido/moviola> | Public. Renamed from `Moviola` on 2026-12-26; GitHub redirects the old URL. Default branch `main`. Merged branches are deleted automatically. |
 | Pull requests | <https://github.com/angelgarrido/moviola/pulls> | #1 (SST real-time app), #2 (brand and characters) and #4 (Claude Code setup, CI) merged. |
 | CI | GitHub Actions, `.github/workflows/ci.yml` | Jobs `checks`, `attribution`, `secrets` (gitleaks). No deploy job. |
 | Branch protection | GitHub → Settings → Branches → `main` | On since 2026-12-26, for admins too. Requires a PR (no approval needed, since there's a single developer), the `checks`, `attribution` and `secrets` jobs passing on an up-to-date branch, and resolved conversations. No force pushes or deletion. |
@@ -71,7 +71,7 @@ Outside `eu-west-3`: the CloudFront certificate (in `us-east-1`) and the DNS rec
 - **Local files:** `.secrets` (personal stage), `.secrets.dev` and `.secrets.prod`. Git ignores them; `.secrets.template` lists the keys.
 - **Loading:** `npm run secrets:load*`, or automatically by `npm run deploy*`.
 - **CI:** no secrets yet. Issue #3 would add them as GitHub environment secrets.
-- **Source of the TMDB key:** **to confirm.** It is the TMDB account's API key; record which account owns it.
+- **Source of the TMDB key:** the TMDB account `angel@angelgarrido.es`, under Settings → API on <https://www.themoviedb.org/settings/api>. Renew or rotate it there, then update `.secrets.<stage>` and run `npm run secrets:load-<stage>`.
 
 ## Third-party services
 
