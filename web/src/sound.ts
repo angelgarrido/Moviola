@@ -4,7 +4,7 @@
 // taps the page, the game is silent.
 import type { AnnouncedKind } from './announce'
 
-export type SoundKind = AnnouncedKind | 'clapper' | 'tick' | 'turn' | 'pulse' | 'alarm' | 'reel'
+export type SoundKind = AnnouncedKind | 'clapper' | 'tick' | 'turn' | 'clock' | 'alarm' | 'reel'
 
 const MUTED_KEY = 'moviolaMuted'
 let audio: AudioContext | null = null
@@ -335,8 +335,11 @@ export const SOUNDS: Record<SoundKind, Sound[]> = {
 	tick: [(a, t) => noise(a, t, 0.025, { type: 'highpass', filter: 4500, volume: 0.25, reverb: 0.2 })],
 	// On a phone that can't vibrate: «it's your turn»
 	turn: [(a, t) => { bell(a, t, G5, 0.5, 0.3); bell(a, t + 0.15, C6, 0.7, 0.3) }],
-	// Tension under a clock: a heartbeat, «lub-dub»
-	pulse: [(a, t) => { drum(a, t, 70, 0.16, 0.45); drum(a, t + 0.13, 58, 0.2, 0.32) }],
+	// Tension under a clock: a clock going «tic-tac», played alternately, faster as time runs out
+	clock: [
+		(a, t) => { noise(a, t, 0.03, { filter: 3800, q: 9, volume: 0.9, reverb: 0.25 }); voice(a, t, 2100, 0.035, { type: 'sine', volume: 0.2, attack: 0.001, reverb: 0.2 }) }, // tic
+		(a, t) => { noise(a, t, 0.035, { filter: 2300, q: 9, volume: 0.9, reverb: 0.25 }); voice(a, t, 1300, 0.04, { type: 'sine', volume: 0.2, attack: 0.001, reverb: 0.2 }) }, // tac
+	],
 	// The last seconds
 	alarm: [(a, t) => voice(a, t, 1760, 0.1, { type: 'square', volume: 0.16, filter: 3500, reverb: 0.2 })],
 	// The countdown's projector: only a recording, when there is one; the ticks carry it otherwise

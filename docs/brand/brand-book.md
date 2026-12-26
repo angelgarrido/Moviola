@@ -242,7 +242,7 @@ Están dibujados por código en `web/src/characters.ts`.
 
 ## 11. Sonido
 
-Solo suena la pantalla, nunca los móviles. Los sonidos se generan en el navegador (sin archivos) y cada momento tiene varias versiones para no cansar: el fallo puede ser un zumbador, un trombón triste, un «bonk» o un silbato que cae. Todo pasa por un compresor y una sala con un poco de reverberación, para que suene a cine y no a pitido. Claqueta al cambiar de turno, tictac de proyector en la cuenta atrás, un golpe con metales para el robo, redoble y platillo al destapar, y una fanfarria de metales sobre un redoble de timbal al final. Mientras corre un reloj, un latido que se acelera hasta una alarma en los últimos segundos. El botón «Silenciar» está siempre a la vista en la pantalla, y el sonido se activa con el primer toque («Empezar»).
+Solo suena la pantalla, nunca los móviles. Los sonidos se generan en el navegador (sin archivos) y cada momento tiene varias versiones para no cansar: el fallo puede ser un zumbador, un trombón triste, un «bonk» o un silbato que cae. Todo pasa por un compresor y una sala con un poco de reverberación, para que suene a cine y no a pitido. Claqueta al cambiar de turno, tictac de proyector en la cuenta atrás, un golpe con metales para el robo, redoble y platillo al destapar, y una fanfarria de metales sobre un redoble de timbal al final. Mientras corre un reloj, el tic-tac de un reloj que se acelera hasta una alarma en los últimos segundos. El botón «Silenciar» está siempre a la vista en la pantalla, y el sonido se activa con el primer toque («Empezar»).
 
 ## 12. Accesibilidad
 
