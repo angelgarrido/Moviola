@@ -476,7 +476,7 @@ describe('huecos de la línea de tiempo', () => {
 })
 
 describe('quiz clues', () => {
-	const QUIZ_KINDS: ClueKind[] = ['poster', 'cast', 'tagline', 'synopsis']
+	const QUIZ_KINDS: ClueKind[] = ['poster', 'cast', 'characters', 'synopsis']
 
 	it.each(QUIZ_KINDS)('a %s turn shows that clue instead of the frame', async (kind) => {
 		const { s } = await newGame({ clues: [kind] })
@@ -521,7 +521,7 @@ describe('quiz clues', () => {
 	})
 
 	it('only the team whose turn it is can ask for more clues', async () => {
-		const { game, s } = await newGame({ clues: ['tagline'] })
+		const { game, s } = await newGame({ clues: ['characters'] })
 		await game.command(1, { a: 'open' })
 		await game.command(1, { a: 'hint' })
 		expect((s.clue as { extra: string[] }).extra).toEqual([])
@@ -552,7 +552,7 @@ describe('quiz clues', () => {
 	})
 
 	it('mixes the chosen kinds over a game', async () => {
-		const { game, s } = await newGame({ clues: ['frame', 'poster', 'cast', 'tagline', 'synopsis'], rounds: 6, lineRebound: false, rebound: false })
+		const { game, s } = await newGame({ clues: ['frame', 'poster', 'cast', 'characters', 'synopsis'], rounds: 6, lineRebound: false, rebound: false })
 		const seen = new Set<string>()
 		for (let turn = 0; turn < 12; turn++) {
 			const team = s.owner
@@ -572,10 +572,10 @@ describe('quiz clues', () => {
 	it('falls back to the frame when the film has no material for the chosen kind', async () => {
 		const bare: typeof demoTmdb = async (path, params) => {
 			const data = await demoTmdb(path, params)
-			return /^\/movie\/\d+$/.test(path) ? { ...data, tagline: '', overview: '', credits: undefined, images: { backdrops: data.images.backdrops } } : data
+			return /^\/movie\/\d+$/.test(path) ? { ...data, overview: '', credits: undefined, images: { backdrops: data.images.backdrops } } : data
 		}
 		const game = new Game({ tmdb: bare, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
-		game.setOptions({ clues: ['poster', 'cast', 'tagline', 'synopsis'] })
+		game.setOptions({ clues: ['poster', 'cast', 'characters', 'synopsis'] })
 		await game.start()
 		expect(game.snap.clue).toBeUndefined()
 		expect(game.snap.frame?.path).toBeTruthy()
@@ -587,9 +587,22 @@ describe('quiz clues', () => {
 		expect(s.frame?.path).toBeTruthy()
 	})
 
+	it('drops clue kinds the game no longer has, such as one saved by an older version', async () => {
+		const { s } = await newGame({ clues: ['tagline', 'cast'] as unknown as ClueKind[] })
+		expect(s.opts.clues).toEqual(['cast'])
+		expect(s.clue?.kind).toBe('cast')
+	})
+
+	it('plays with frames when every saved clue kind is gone', async () => {
+		const { s } = await newGame({ clues: ['tagline'] as unknown as ClueKind[] })
+		expect(s.opts.clues).toEqual([])
+		expect(s.clue).toBeUndefined()
+		expect(s.frame?.path).toBeTruthy()
+	})
+
 	it('offers every kind by default', async () => {
 		const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(1), played: new Set(), onChange: () => {} }, 'TEST1')
-		expect(game.snap.opts.clues).toEqual(['frame', 'poster', 'cast', 'tagline', 'synopsis'])
+		expect(game.snap.opts.clues).toEqual(['frame', 'poster', 'cast', 'characters', 'synopsis'])
 	})
 })
 

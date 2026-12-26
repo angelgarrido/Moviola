@@ -164,11 +164,14 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			return `${kicker}<div class="clue-poster blur-${clue.blur}"><img alt="" src="${esc(imageUrl(clue.path, 'w780'))}"></div>`
 		}
 		if (clue.kind === 'cast') {
-			const person = (p: { name: string; photo?: string }) =>
-				`<li>${p.photo ? `<img alt="" src="${esc(imageUrl(p.photo, 'w185'))}">` : '<span class="no-photo"></span>'}<b>${esc(p.name)}</b></li>`
+			const person = (p: { name: string; photo?: string; voice?: boolean }) =>
+				`<li>${p.photo ? `<img alt="" src="${esc(imageUrl(p.photo, 'w185'))}">` : '<span class="no-photo"></span>'}${p.voice ? '<small class="voice">Voz</small>' : ''}<b>${esc(p.name)}</b></li>`
 			return `${kicker}<ul class="clue-cast">${clue.people.map(person).join('')}</ul>`
 		}
 		const extra = clue.extra.length ? `<p class="clue-extra">${clue.extra.map((line) => `<span>${esc(line)}</span>`).join('')}</p>` : ''
+		if (clue.kind === 'characters') {
+			return `${kicker}<ul class="clue-characters">${clue.names.map((name) => `<li>${esc(name)}</li>`).join('')}</ul>${extra}`
+		}
 		return `${kicker}<p class="clue-text clue-${clue.kind}">${esc(clue.text)}</p>${extra}`
 	}
 

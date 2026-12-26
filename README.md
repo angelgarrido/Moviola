@@ -69,10 +69,10 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 - «No lo sé» nunca resta. Fallar sí: −1 al fallar la película (escribiendo, solo si fallan los dos intentos), −1 al colocar en un hueco equivocado y −3 en un robo fallido.
 
 - Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
-- Pruebas: además del fotograma, el turno puede ser de póster oculto, reparto, eslogan o sinopsis. En la sala de espera se elige cuáles entran y en cada turno sale una al azar. Valen lo mismo: 3 puntos sin ayuda, 2 con «Más pista» y 1 con «Última pista». Si la película no tiene material para una prueba, sale otra o el fotograma.
+- Pruebas: además del fotograma, el turno puede ser de póster oculto, reparto, personajes o sinopsis. En la sala de espera se elige cuáles entran y en cada turno sale una al azar. Valen lo mismo: 3 puntos sin ayuda, 2 con «Más pista» y 1 con «Última pista». Si la película no tiene material para una prueba, sale otra o el fotograma.
   - Póster oculto: el cartel sin texto, muy borroso, que se va aclarando.
-  - Reparto: primero tres secundarios, después dos más y al final el protagonista.
-  - Eslogan: la frase del cartel; después los géneros y el protagonista.
+  - Reparto: primero tres secundarios, después dos más y al final el protagonista. Si solo ponen la voz (películas de animación o papeles de voz), la foto lleva la marca «Voz».
+  - Personajes: primero dos personajes secundarios; después la década («Años 80») y quién la dirige, y al final el personaje protagonista. Se saltan los vacíos y los que hacen de sí mismos.
   - Sinopsis: la primera frase; después entera, y al final los géneros y el protagonista. El título se tapa en los textos.
 - Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas; −1 si el hueco es otro; «No lo sé» no suma ni resta. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
 - Rebote de película: si el equipo dice «No lo sé» o falla escribiendo, el siguiente tiene un intento por 2 puntos; fallarlo resta 1. Con el título ya destapado no hay rebote.
@@ -86,7 +86,7 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 El orden de trabajo y los motivos están en [`docs/next-steps.md`](docs/next-steps.md). Lo que falta, en corto:
 
 - Nada de esto se ha desplegado todavía: `sst.config.ts`, el autorizador y la conexión MQTT del navegador están sin probar contra AWS.
-- Las pruebas de póster, reparto, eslogan y sinopsis solo se han probado con las películas inventadas del modo demostración. Falta ver con TMDB real cuántas películas tienen póster sin texto y eslogan en español.
+- Las pruebas de póster, reparto, personajes y sinopsis solo se han probado con las películas inventadas del modo demostración. Falta ver con TMDB real cuántas películas tienen póster sin texto y nombres de personaje en español.
 - Si la pantalla se recarga, la partida se pierde.
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
 - `index.html` de la raíz es la versión anterior de un solo archivo, que sigue publicada en GitHub Pages hasta que el dominio nuevo funcione.
