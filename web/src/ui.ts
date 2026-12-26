@@ -344,10 +344,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const select = (key: keyof Options, label: string, options: [string | number | boolean, string][]) =>
 			`<label>${label}<select data-opt="${key}">${options.map(([value, text]) => `<option value="${value}"${String(o[key]) === String(value) ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`
 		const toggle = (key: keyof Options, label: string) => `<label class="check"><input type="checkbox" data-opt="${key}"${o[key] ? ' checked' : ''}> ${label}</label>`
-		return `<p class="muted">Categorías (se mezclan las que elijas)</p>
-			<div class="picks">${CATEGORIES.map((c, i) => `<button class="pick" data-ui="cat" data-i="${i}" aria-pressed="${o.cats.includes(i)}">${esc(c.name)}</button>`).join('')}</div>
-			<p class="muted">Pruebas (en cada turno sale una al azar)</p>
+		return `<p class="opt-title">Qué se adivina<small>en cada turno sale una de las elegidas</small></p>
 			<div class="picks">${CLUE_KINDS.map((kind) => `<button class="pick" data-ui="clue" data-kind="${kind.id}" aria-pressed="${(o.clues ?? []).includes(kind.id)}">${esc(kind.name)}</button>`).join('')}</div>
+			<p class="opt-title">Categorías<small>se mezclan las que elijas</small></p>
+			<div class="picks">${CATEGORIES.map((c, i) => `<button class="pick" data-ui="cat" data-i="${i}" aria-pressed="${o.cats.includes(i)}">${esc(c.name)}</button>`).join('')}</div>
 			<div class="row">
 				${select('rounds', 'Rondas por equipo', [[5, '5'], [8, '8'], [12, '12']])}
 				${select('zoom', 'Dificultad', [[false, 'Fotograma completo'], [true, 'Recorte ampliado']])}
@@ -601,6 +601,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const inGame = s.phase !== 'lobby' && s.phase !== 'end'
 		root.style.setProperty('--team', inGame && actor ? actor.color : 'var(--amber)')
 		root.dataset.phase = s.phase
+		// The TV (and a viewer on another screen) fits the game in one screen; see `html.tv-game` in style.css
+		document.documentElement.classList.toggle('tv-game', inGame && ctx.role !== 'pad')
 		root.classList.toggle('my-turn', ctx.role === 'pad' && inGame && ctx.team === s.actor)
 		$('layout').hidden = !inGame
 		$('full').hidden = inGame

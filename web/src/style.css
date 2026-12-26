@@ -56,16 +56,17 @@ button.pick[aria-pressed="true"] { background: rgba(246, 185, 59, .16); border-c
 button.pick[aria-pressed="true"]::before { content: "✓ "; }
 
 /* Marquesina: a quién le toca, bien grande y en su color */
-.marquee { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px 20px; padding: 14px 18px; border-radius: 18px; background: #05070c; border: 1px solid var(--line); position: relative; }
+.marquee { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 16px; padding: 8px 16px; border-radius: 18px; background: #05070c; border: 1px solid var(--line); position: relative; }
 .marquee::before, .marquee::after { content: ""; position: absolute; left: 14px; right: 14px; height: 6px; background: radial-gradient(circle, var(--team) 2.4px, transparent 3px) 0 0 / 18px 6px repeat-x; animation: bulbs 1.2s steps(2) infinite; }
 .marquee::before { top: 3px; } .marquee::after { bottom: 3px; animation-delay: .6s; }
 @keyframes bulbs { 50% { opacity: .35; } }
-.brand { height: 38px; width: auto; display: block; }
+.brand { height: 26px; width: auto; display: block; }
 .turn { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
-.kicker { font-family: var(--display); font-size: clamp(18px, 2.4vw, 34px); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+/* Sized by height too: a TV's short viewport needs the room for the screen */
+.kicker { font-family: var(--display); font-size: clamp(14px, min(1.8vw, 3.4vh), 26px); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
 .turn.mine .kicker { color: var(--text); animation: pulse 1s ease-in-out infinite; }
-.turn .who { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-size: clamp(26px, 4.2vw, 68px); line-height: 1; letter-spacing: .04em;
-	color: #0b0f18; background: var(--team); padding: 6px 18px 4px; border-radius: 12px; box-shadow: 0 0 40px -6px var(--team); overflow-wrap: anywhere; transition: background .4s; }
+.turn .who { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-size: clamp(20px, min(3.2vw, 6vh), 50px); line-height: 1; letter-spacing: .04em;
+	color: #0b0f18; background: var(--team); padding: 4px 14px 2px; border-radius: 12px; box-shadow: 0 0 40px -6px var(--team); overflow-wrap: anywhere; transition: background .4s; }
 .turn .ava { display: inline-block; flex: none; }
 .meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; font-size: 14px; color: var(--muted); }
 .meta b { color: var(--text); letter-spacing: .12em; }
@@ -316,6 +317,44 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 	body { font-size: 20px; } .muted { font-size: 16px; } h2 { font-size: 36px; }
 	.token { width: 72px; height: 78px; } .score { font-size: 46px; }
 }
+/* TV during a game: the page is exactly one screen tall and never scrolls, so the room can follow
+   it from the sofa. The film screen takes the height left over; the lobby and end screen may scroll. */
+@media (min-width: 900px) and (orientation: landscape) {
+	html.tv-game, html.tv-game body { height: 100%; overflow: hidden; }
+	html.tv-game #app { height: 100vh; height: 100dvh; min-height: 0; padding: 10px 20px 16px; gap: 10px; }
+	html.tv-game .layout { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+	html.tv-game .stage { min-height: 0; display: flex; align-items: flex-start; justify-content: center; }
+	/* 16:9 as wide as the column but no taller than what is left: an estimate of the header first,
+	   for older TV browsers, then the exact size where container units exist */
+	html.tv-game .screen { width: min(100%, calc((100vh - 140px) * 16 / 9)); }
+	html.tv-game .side { min-height: 0; overflow-y: auto; gap: 10px; }
+	/* One line in the header: a wrapped kicker would cost the screen a row of height */
+	html.tv-game .turn { flex-wrap: nowrap; }
+	html.tv-game .turn .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	html.tv-game .seats { gap: 6px; }
+	html.tv-game .seat { padding: 4px 8px; }
+	html.tv-game .token { width: 44px; height: 48px; }
+	html.tv-game .score { font-size: 30px; }
+	html.tv-game footer { position: fixed; right: 12px; bottom: 2px; padding: 0; font-size: 10px; opacity: .6; }
+}
+/* Short TV viewports (many TV browsers report about 960×540): compact controls so they fit beside the screen */
+@media (min-width: 900px) and (orientation: landscape) and (max-height: 720px) {
+	html.tv-game .panel { padding: 10px; gap: 8px; }
+	html.tv-game .panel button { padding: 8px 12px; }
+	html.tv-game button.steal { min-height: 0; padding: 6px 12px; }
+	html.tv-game button.steal b { font-size: 28px; }
+	html.tv-game .seat .who small { display: none; }
+}
+@supports (width: 1cqh) {
+	@media (min-width: 900px) and (orientation: landscape) {
+		html.tv-game .stage { container-type: size; }
+		html.tv-game .screen { width: min(100cqw, calc(100cqh * 16 / 9)); }
+	}
+}
+/* Lobby: each group of options with a heading you can find at a glance */
+.opt-title { font-family: var(--display); font-size: 24px; letter-spacing: .05em; }
+.opt-title small { font-family: var(--body); font-size: 14px; color: var(--muted); letter-spacing: 0; margin-left: 8px; }
+
 /* Mando: todo en una columna y el botón de robo bien a mano */
 .role-pad .marquee { grid-template-columns: 1fr; text-align: center; }
 .role-pad .marquee .brand { display: none; }
