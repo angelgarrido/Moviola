@@ -98,6 +98,7 @@ export const defaultOptions = (): Options => ({
 	// En voz alta por defecto: es un juego de grupo, no de teclear cada uno en su móvil
 	cats: [0], clues: CLUE_KINDS.map((kind) => kind.id), rounds: 8, zoom: false, aloud: true, trailer: false,
 	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2, depth: 50, answerTime: 30,
+	noShorts: true,
 })
 
 /** 2: clocks carry their length; saves from before the time limits are refused, not half-read */
@@ -834,7 +835,12 @@ export class Game {
 	private async refill() {
 		const { tmdb, random } = this.deps
 		for (const deck of shuffle(this.decks.filter((d) => !d.empty), random)) {
-			const base = { language: 'es-ES', include_adult: false, sort_by: 'vote_count.desc', 'vote_count.gte': deck.minVotes, ...deck.params }
+			const base = {
+				language: 'es-ES', include_adult: false, sort_by: 'vote_count.desc', 'vote_count.gte': deck.minVotes,
+				// Missing counts as on: a game saved before the option existed should leave shorts out too
+				...(this.snap.opts.noShorts !== false ? { 'with_runtime.gte': 30 } : {}),
+				...deck.params,
+			}
 			if (!deck.pagesLeft) {
 				const first = await tmdb('/discover/movie', { ...base, page: 1 })
 				if (!first.total_results) { deck.empty = true; continue }

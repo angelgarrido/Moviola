@@ -51,6 +51,8 @@ export interface Options {
 	depth: number
 	/** Seconds the team in turn has to answer (the rebound team and a thief get half); 0 for no limit */
 	answerTime: number
+	/** Leaves out movies under 30 minutes, so shorts don't slip into the deck */
+	noShorts: boolean
 }
 
 export interface LogLine {

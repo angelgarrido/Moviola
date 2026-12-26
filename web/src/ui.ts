@@ -497,6 +497,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			<div class="row checks">
 				${toggle('steal', 'Robo')}${select('stealsPerTeam', 'Robos por equipo', [[1, '1'], [2, '2'], [3, '3']])}
 				${toggle('rebound', 'Rebote de película')}${toggle('lineRebound', 'Rebote de línea')}
+				${toggle('noShorts', 'Sin cortos (menos de 30 min)')}
 			</div>`
 	}
 
