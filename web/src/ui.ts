@@ -151,6 +151,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	async function runLeader() {
 		leaderRunning = true
 		$('leader').hidden = false
+		if (ctx.role === 'host') playSound('reel')
 		for (const n of [3, 2, 1]) {
 			$('leaderNumber').textContent = String(n)
 			if (ctx.role === 'host') playSound('tick')
