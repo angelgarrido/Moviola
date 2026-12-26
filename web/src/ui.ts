@@ -49,7 +49,8 @@ const SKELETON = `
 <section class="full" id="full" hidden></section>
 <div class="floats" id="floats"></div>
 <div class="flash" id="flash" hidden></div>
-<div class="announce" id="announce" role="status" hidden></div>`
+<div class="announce" id="announce" role="status" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>`
 
 const KICKER: Record<string, string> = {
 	'guess:turn': 'Adivina', 'guess:rebound': 'Rebote para', 'guess:steal': 'Roba',
@@ -643,6 +644,14 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 					if (card) showAnnouncement(s, card)
 				}
 			}
+		},
+		/** A short bubble in a corner of the screen, such as a phone joining a team */
+		toast(text: string) {
+			const bubble = document.createElement('p')
+			bubble.className = 'toast'
+			bubble.textContent = text // the device name comes from the phone: text, never HTML
+			$('toasts').append(bubble)
+			setTimeout(() => bubble.remove(), 4500)
 		},
 		setStatus(next: ChannelStatus) {
 			status = next

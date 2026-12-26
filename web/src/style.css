@@ -367,6 +367,13 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .step { font-weight: 700; font-size: 17px; line-height: 1.3; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--team) 14%, transparent); border: 1px solid color-mix(in srgb, var(--team) 50%, transparent); }
 .step.info { color: var(--text); }
 
+/* Bubbles in a corner of the TV: a phone joined, a team switched */
+.toasts { position: fixed; left: 16px; bottom: 22px; z-index: 10; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast { background: rgba(5, 7, 12, .92); border: 1px solid var(--amber); border-radius: 12px; padding: 10px 14px; font-weight: 700; box-shadow: 0 10px 30px -12px #000;
+	animation: toastIn .35s cubic-bezier(.2, 1.4, .4, 1) both, toastOut .5s 4s ease-in both; }
+@keyframes toastIn { from { transform: translateY(16px); opacity: 0; } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(-8px); } }
+
 /* Mando: todo en una columna y el botón de robo bien a mano */
 .role-pad .marquee { grid-template-columns: 1fr; text-align: center; }
 .role-pad .marquee .brand { display: none; }
