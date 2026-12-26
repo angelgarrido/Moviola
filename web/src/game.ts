@@ -594,11 +594,18 @@ export class Game {
 		const turn = this.current!
 		if (verdict === 'right') return this.onCorrect()
 		if (verdict === 'wrong') return this.onWrong(null, true)
-		// Only the team in turn can score a saga, and only if the movie has one. Anything else, such
-		// as a verdict from an older pad, is ignored rather than counted as a fail.
-		if (verdict !== 'saga' || s.kind !== 'turn' || !turn.movie.saga) return
-		turn.sagaHit = true
-		return this.onWrong(null) // the title is out, so this ends the guessing with the saga point
+		// The saga point needs a movie that has a saga; anything else, such as a verdict from an older
+		// pad, is ignored rather than counted as a fail
+		if (verdict !== 'saga' || !turn.movie.saga) return
+		if (s.kind === 'turn') {
+			turn.sagaHit = true
+			return this.onWrong(null) // the title is out, so this ends the guessing with the saga point
+		}
+		// A rebound team or a thief: the saga point and no penalty, and with the title out the team in turn places
+		const actor = s.teams[s.actor]
+		this.award(actor, POINTS.saga)
+		this.log(`${actor.name} acierta la saga: +${POINTS.saga}.`, 'good')
+		return this.toPlace(s.owner, 'turn')
 	}
 
 	// ── Clocks ──────────────────────────────────────────────────────────────────

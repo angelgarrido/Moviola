@@ -266,7 +266,7 @@ describe('voice mode: «¡Lo sé!» and a rival judges', () => {
 	it.each([
 		['an unknown verdict, like the old «rebound»', 'turn', 'rebound'],
 		['a missing verdict', 'turn', undefined],
-		['«saga» for a rebound', 'rebound', 'saga'],
+		['«saga» for a rebound when the film has no saga', 'rebound', 'saga'],
 	])('ignores %s instead of counting it as wrong', async (_, kind, verdict) => {
 		const { game, s } = await voice()
 		if (kind === 'rebound') await game.command(0, { a: 'giveup' })
@@ -276,6 +276,21 @@ describe('voice mode: «¡Lo sé!» and a rival judges', () => {
 		await game.command(rival, { a: 'uncover' })
 		await game.command(rival, { a: 'judge', v: verdict } as unknown as Command)
 		expect([s.phase, s.actor, s.teams[answering].score]).toEqual(['guess', answering, 0])
+	})
+
+	it.each([
+		['a rebound team', 'rebound', 1],
+		['a thief', 'steal', 1],
+	] as const)('«Solo la saga» for %s scores the saga point, with no penalty, and the guessing ends', async (_, kind, team) => {
+		const { game, s } = await voice({ steal: true })
+		;(game as any).current.movie.saga = { id: 1, name: 'Saga de Prueba' }
+		if (kind === 'rebound') await game.command(0, { a: 'giveup' })
+		else await game.command(1, { a: 'steal' })
+		await game.command(team, { a: 'know' })
+		await game.command(0, { a: 'uncover' })
+		expect(s.guess?.answer?.saga).toBe('Saga de Prueba')
+		await game.command(0, { a: 'judge', v: 'saga' })
+		expect([s.phase, s.actor, s.kind, s.teams[team].score, s.teams[0].score]).toEqual(['place', 0, 'turn', POINTS.saga, 0])
 	})
 
 	it('ignores «saga» when the movie has no saga', async () => {
