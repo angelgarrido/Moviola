@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALARM_MS, FASTEST_MS, SLOWEST_MS, beat } from '../tempo'
+import { ALARM_MS, FASTEST_MS, REVEAL_DONE, SLOWEST_MS, beat, mosaicCells, revealShare } from '../tempo'
 
 describe('tension under the clock', () => {
 	it.each([
@@ -29,5 +29,38 @@ describe('tension under the clock', () => {
 
 	it.each([[-100], [Number.NaN]])('copes with a reading of %f ms left', (left) => {
 		expect(beat(left, 30000).gap).toBe(FASTEST_MS)
+	})
+})
+
+describe('the hidden poster keeps pace with its clock', () => {
+	it.each([
+		[0, 0],
+		[REVEAL_DONE / 2, 0.5],
+		[REVEAL_DONE, 1],
+		[1, 1],
+		[-0.2, 0],
+		[Number.NaN, 0],
+	])('at %f of the time the reveal is %f done', (progress, share) => {
+		expect(revealShare(progress)).toBeCloseTo(share, 5)
+	})
+
+	it('is whole before the time is up, not at the last instant', () => {
+		expect(REVEAL_DONE).toBeLessThan(1)
+		expect(REVEAL_DONE).toBeGreaterThanOrEqual(0.8)
+	})
+
+	it('the mosaic starts with a few big blocks and ends fine', () => {
+		expect(mosaicCells(0)).toBe(4)
+		expect(mosaicCells(REVEAL_DONE)).toBe(64)
+		expect(mosaicCells(1)).toBe(64)
+	})
+
+	it('the mosaic gets finer by the same factor in equal times, so it never seems to stall', () => {
+		const steps = [0, 0.25, 0.5, 0.75, 1].map((share) => mosaicCells(share * REVEAL_DONE))
+		expect(steps).toEqual([4, 8, 16, 32, 64])
+	})
+
+	it('by a third of the time the mosaic already shows more than twice the detail it began with', () => {
+		expect(mosaicCells(1 / 3)).toBeGreaterThan(8)
 	})
 })

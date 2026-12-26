@@ -426,11 +426,20 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 	.spot.go { animation-name: spotWander; }
 	.timebar i.go { animation-name: drain; }
 }
-@keyframes posterBlur { from { filter: blur(40px) saturate(1.3); } to { filter: blur(0); } }
+/* The blur falls fast at first and gently at the end (40 × (1 − t/0.9)²): a blur halving looks like
+   the same step whatever its size, so a straight line from 40 to 0 looked stuck for ten seconds and
+   then cleared all at once. Sharp at 90% of the clock, like the other effects (REVEAL_DONE in tempo.ts). */
+@keyframes posterBlur {
+	0% { filter: blur(40px) saturate(1.3); } 15% { filter: blur(27.8px) saturate(1.25); } 30% { filter: blur(17.8px) saturate(1.2); }
+	45% { filter: blur(10px) saturate(1.1); } 60% { filter: blur(4.4px); } 75% { filter: blur(1.1px); } 90%, 100% { filter: blur(0); }
+}
 @keyframes tileOff { to { opacity: 0; transform: scale(.6) rotate(8deg); } }
+/* The spotlight grows by about the same factor at every step, instead of staying small and opening
+   up in the last quarter, and it shows the whole poster at 90% of the clock */
 @keyframes spotWander {
-	0% { transform: translate(-110%, -130%) scale(.55); } 25% { transform: translate(5%, -40%) scale(.75); }
-	50% { transform: translate(-80%, 15%) scale(1.05); } 75% { transform: translate(-25%, -70%) scale(1.7); } 100% { transform: translate(-50%, -50%) scale(4.5); }
+	0% { transform: translate(-110%, -130%) scale(.55); } 18% { transform: translate(5%, -40%) scale(.85); }
+	36% { transform: translate(-80%, 15%) scale(1.3); } 54% { transform: translate(-25%, -70%) scale(1.95); }
+	72% { transform: translate(-60%, -35%) scale(2.95); } 90%, 100% { transform: translate(-50%, -50%) scale(4.5); }
 }
 @keyframes drain { to { transform: scaleX(0); } }
 /* On the phone, against the clock: the button to stop it can't be missed */
