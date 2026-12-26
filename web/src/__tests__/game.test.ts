@@ -569,6 +569,82 @@ describe('timed hidden poster', () => {
 	})
 })
 
+describe('keeping the game when the screen reloads', () => {
+	/** A screen that reloaded: a new Game on the same deps, fed what the old one saved, through JSON as storage does */
+	const reload = async (game: Game, deps: Partial<Deps> = {}) => {
+		const snapshots: Snapshot[] = []
+		const again = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(3), played: new Set(), onChange: (s) => snapshots.push(s), ...deps }, 'TEST1')
+		const restored = await again.restore(JSON.parse(JSON.stringify(game.save())))
+		return { again, restored, snapshots, s: again.snap }
+	}
+
+	it('carries on mid-turn with the same scores, timelines, turn and secret movie', async () => {
+		const { game, s: before } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		await game.command(0, { a: 'next' })
+		await game.command(1, { a: 'ready' })
+		const { title } = secret(game)
+		const { again, restored, s } = await reload(game)
+		expect(restored).toBe(true)
+		expect([s.phase, s.turn, s.owner, s.actor]).toEqual(['guess', 1, 1, 1])
+		expect(s.teams.map((t) => [t.score, t.timeline.length])).toEqual(before.teams.map((t) => [t.score, t.timeline.length]))
+		expect(secret(again).title).toBe(title)
+		await again.command(1, rightGuess(again))
+		expect([s.phase, s.actor]).toEqual(['place', 1])
+	})
+
+	it('sends a newer snapshot than any the phones have, without replaying old effects', async () => {
+		const { game, snapshots: old } = await newGame({ steal: false })
+		await game.command(0, wrongGuess(game)) // leaves effects in the last snapshot
+		const { snapshots } = await reload(game)
+		const restored = snapshots.at(-1)! // a new Game also emits while it sets up its first teams
+		expect(restored.v).toBeGreaterThan(old.at(-1)!.v)
+		expect(restored.fx).toBeUndefined()
+	})
+
+	it('a reload during the moviola ends it, keeping the lower value', async () => {
+		const { game } = await newGame({ steal: false }, 2, stillTime()) // the moviola never finishes on its own
+		void game.command(0, { a: 'hint' })
+		await Promise.resolve()
+		expect(game.snap.guess?.hinting).toBe(true)
+		const { s } = await reload(game)
+		expect([s.guess?.hinting, s.guess?.worth, s.guess?.canHint]).toEqual([false, POINTS.hinted, false])
+	})
+
+	it('a running poster clock carries on from where it was', async () => {
+		const clock = manualClock()
+		const { game } = await newGame({ clues: ['poster'] }, 2, { sleep: clock.sleep, now: clock.now })
+		await clock.advance(POSTER_LEAD_MS + 6000)
+		const later = manualClock() // the new page's clock starts again from zero
+		const { s } = await reload(game, { sleep: later.sleep, now: later.now })
+		expect([s.timer?.running, s.timer?.elapsed, s.guess?.worth]).toEqual([true, 6000, 2])
+		await later.advance(4000)
+		expect(s.guess?.worth).toBe(1)
+	})
+
+	it('a turn caught while loading its movie loads one again', async () => {
+		const { game } = await newGame({ steal: false })
+		await game.command(0, { a: 'giveup' })
+		await game.command(1, { a: 'giveup' })
+		await game.command(0, { a: 'slot', i: 0 })
+		await game.command(0, { a: 'next' })
+		;(game as any).snap.phase = 'loading' // as if the screen reloaded while the next movie was on its way
+		const { s } = await reload(game)
+		expect(s.phase).toBe('guess')
+	})
+
+	it.each([
+		['nothing', null],
+		['something else', { hello: 1 }],
+		['another version', { version: 99 }],
+	])('refuses to restore %s and stays in the lobby', async (_, saved) => {
+		const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(3), played: new Set(), onChange: () => {} }, 'TEST1')
+		expect(await game.restore(saved)).toBe(false)
+		expect(game.snap.phase).toBe('lobby')
+	})
+})
+
 describe('choosing a gap before placing', () => {
 	it('the placing team aims at a gap and everyone sees it, without placing yet', async () => {
 		const { game, s } = await newGame({ steal: false })

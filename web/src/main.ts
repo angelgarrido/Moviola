@@ -6,6 +6,7 @@ import { characterSvg } from './characters'
 import { deviceName, joinMessage } from './device'
 import { Game, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
+import { readSavedHost } from './session'
 import { cachedDiscover } from './tmdbCache'
 import type { Options, PadMessage, Snapshot } from './types'
 import { createUi } from './ui'
@@ -13,6 +14,8 @@ import { createUi } from './ui'
 const app = document.getElementById('app')!
 const params = new URLSearchParams(location.search)
 const OPTIONS_KEY = 'moviolaOptions'
+/** In the tab's sessionStorage: survives a reload, not closing the tab, which suits a room token */
+const HOST_KEY = 'moviolaHost'
 const PLAYED_KEY = 'moviolaPlayed'
 /** Enough for many evenings; past it the oldest are forgotten first */
 const PLAYED_LIMIT = 3000
@@ -71,19 +74,25 @@ function home() {
 
 // ── Pantalla ────────────────────────────────────────────────────────────────
 
-async function host(session: Session) {
+async function host(session: Session, saved?: unknown) {
 	let channel: Channel | null = null
 	let ui: ReturnType<typeof createUi> | null = null
 	const pads = new Map<string, { team: number | null; seen: number; device?: string }>()
 
+	// Saving starts once the game exists: its constructor already publishes while it sets up its teams
+	let save: (() => void) | null = null
 	const publish = (snapshot: Snapshot) => {
 		ui?.update(snapshot)
 		channel?.publish(snapshot)
 		if (snapshot.phase === 'lobby') saveOptions(snapshot.opts)
+		save?.()
 	}
 	const tmdb = DEMO ? makeTmdb(session.token) : cachedDiscover(makeTmdb(session.token), browserStorage())
 	const game = new Game({ tmdb, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => performance.now(), random: Math.random, played: playedMovies(), onChange: publish }, session.room)
+	save = () => saveHost(session, game.save())
 	game.setOptions(loadOptions())
+	// Back from a reload: the same room, scores, turn and movie
+	if (saved) await game.restore(saved)
 	if (DEMO) Object.assign(window, { moviola: game }) // para curiosear y para las pruebas de navegador
 
 	const countPads = () => {
@@ -174,6 +183,22 @@ function playedMovies(): PlayedMovies {
 	}
 }
 
+function saveHost(session: Session, game: unknown) {
+	try {
+		sessionStorage.setItem(HOST_KEY, JSON.stringify({ session, game }))
+	} catch {
+		// full or blocked: a reload will start from the home screen, as before
+	}
+}
+
+function savedHost() {
+	try {
+		return readSavedHost(sessionStorage.getItem(HOST_KEY))
+	} catch {
+		return null
+	}
+}
+
 function saveOptions(options: Options) {
 	try {
 		localStorage.setItem(OPTIONS_KEY, JSON.stringify(options))
@@ -244,5 +269,7 @@ async function join(room: string) {
 }
 
 const room = params.get('sala')?.trim().toUpperCase()
+const resumed = room ? null : savedHost()
 if (room) void join(room)
+else if (resumed) void host(resumed.session, resumed.game)
 else home()

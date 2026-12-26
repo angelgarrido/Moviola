@@ -95,6 +95,28 @@ export const defaultOptions = (): Options => ({
 	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2, depth: 50,
 })
 
+const SAVE_VERSION = 1
+
+/** What the screen keeps to pick the game up after a reload. Plain JSON; it never leaves that screen. */
+export interface SavedGame {
+	version: typeof SAVE_VERSION
+	snap: Snapshot
+	current: Turn | null
+	/** The poster clock's own start time means nothing on a new page: only whether it was running */
+	clockRunning: boolean
+	pool: Movie[]
+	replays: Movie[]
+	seen: number[]
+	decks: CategoryDeck[]
+	fxId: number
+	frameId: number
+}
+
+const isSavedGame = (value: unknown): value is SavedGame => {
+	const saved = value as SavedGame | null
+	return !!saved && saved.version === SAVE_VERSION && typeof saved.snap?.phase === 'string' && Array.isArray(saved.snap.teams)
+}
+
 export class Game {
 	readonly snap: Snapshot
 	private current: Turn | null = null
@@ -178,6 +200,57 @@ export class Game {
 	forgetPlayed() {
 		this.deps.played.clear()
 		this.emit()
+	}
+
+	// ── Reload ──────────────────────────────────────────────────────────────────
+
+	save(): SavedGame {
+		const current = this.current && structuredClone(this.current)
+		const clock = this.current?.clock
+		if (current?.clock && clock) current.clock = { ...current.clock, base: this.elapsed(clock), since: null }
+		return structuredClone({
+			version: SAVE_VERSION, snap: { ...this.snap, fx: undefined }, current, clockRunning: clock?.since != null,
+			pool: this.pool, replays: this.replays, seen: [...this.seen], decks: this.decks, fxId: this.fxId, frameId: this.frameId,
+		})
+	}
+
+	/**
+	 * Picks up a game saved before a reload. What was in flight is settled: an unfinished moviola
+	 * ends (its lower value stays), a running poster clock carries on, and a turn caught loading
+	 * its movie loads one again. Returns false, and changes nothing, for anything it can't read.
+	 */
+	async restore(saved: unknown): Promise<boolean> {
+		if (!isSavedGame(saved)) return false
+		for (const key of Object.keys(this.snap)) delete (this.snap as unknown as Record<string, unknown>)[key]
+		Object.assign(this.snap, saved.snap, { fx: undefined })
+		this.current = saved.current
+		this.pool = saved.pool
+		this.replays = saved.replays
+		this.seen = new Set(saved.seen)
+		this.decks = saved.decks
+		this.fxId = saved.fxId
+		this.frameId = saved.frameId
+		this.pendingFx = []
+		if (this.snap.phase === 'loading' && !this.snap.error) {
+			await this.startTurn()
+			return true
+		}
+		const turn = this.current
+		if (turn) {
+			turn.busy = false // a typed title's saga check died with the old page
+			if (this.snap.guess?.hinting) {
+				this.snap.guess.hinting = false
+				this.snap.trailer = undefined
+				this.showClue()
+				this.refreshFlags()
+			}
+			if (turn.clock && saved.clockRunning && this.snap.phase === 'guess') {
+				if (turn.clock.ready) this.startClock(turn)
+				else this.leadIn(turn)
+			}
+		}
+		this.emit()
+		return true
 	}
 
 	/** Corrección manual del marcador desde la pantalla */
