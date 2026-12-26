@@ -3,7 +3,7 @@
 import qrcode from 'qrcode-generator'
 import { imageUrl } from './api'
 import { CATEGORIES } from './categories'
-import { IDLE_ACTS, type Mood, characterSvg } from './characters'
+import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { MOTION, confetti, replay } from './fx'
 import { type Game, MAX_TEAMS } from './game'
 import type { ChannelStatus } from './realtime'
@@ -73,24 +73,27 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const flash = flashes.get(team.id)
 		if (flash && flash.until > Date.now()) return flash.mood
 		const acting = team.id === s.actor
-		if (s.phase === 'lobby') return 'happy'
+		// Semilla estable mientras dura la situación: la cara no cambia en cada repintado,
+		// pero sí de un turno a otro y de un equipo a otro
+		const seed = s.turn * 7 + team.id * 3
+		if (s.phase === 'lobby') return pickMood('lobby', team.id)
 		if (s.phase === 'end') {
 			const best = Math.max(...s.teams.map((t) => t.score))
-			return team.score === best ? 'party' : 'sulk'
+			return pickMood(team.score === best ? 'winner' : 'loser', team.id + team.score)
 		}
-		if (s.phase === 'loading' || s.phase === 'pass') return acting ? 'eager' : 'calm'
+		if (s.phase === 'loading' || s.phase === 'pass') return acting ? pickMood('eager', seed) : pickMood('waiting', seed)
 		if (s.phase === 'guess' && s.guess) {
 			if (!acting) {
-				if (s.kind === 'steal' && team.id === s.owner) return 'hate'
-				return s.guess.stealable && team.steals > 0 ? 'plotting' : 'calm'
+				if (s.kind === 'steal' && team.id === s.owner) return pickMood('resentful', seed)
+				return s.guess.stealable && team.steals > 0 ? pickMood('plotting', seed) : pickMood('waiting', seed)
 			}
-			if (leaderRunning || s.guess.hinting) return 'nervous'
-			if (s.kind === 'steal') return 'sneaky'
-			if (s.kind === 'rebound') return 'eager'
-			return s.guess.triesLeft < 2 ? 'nervous' : 'thinking'
+			if (leaderRunning || s.guess.hinting) return pickMood('nervous', seed)
+			if (s.kind === 'steal') return pickMood('stealing', seed)
+			if (s.kind === 'rebound') return pickMood('eager', seed)
+			return s.guess.triesLeft < 2 ? pickMood('nervous', seed + 1) : pickMood('thinking', seed)
 		}
-		if (s.phase === 'place') return acting ? (s.kind === 'lineRebound' ? 'eager' : 'thinking') : 'calm'
-		return team.score < 0 ? 'sulk' : 'calm'
+		if (s.phase === 'place') return acting ? (s.kind === 'lineRebound' ? pickMood('eager', seed) : pickMood('thinking', seed + 1)) : pickMood('waiting', seed + 2)
+		return team.score < 0 ? pickMood('loser', seed) : pickMood('waiting', seed + 4)
 	}
 
 	function flash(teamId: number, mood: Mood) {
@@ -355,12 +358,13 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const seat = fx.team != null ? root.querySelector<HTMLElement>(`[data-seat="${fx.team}"]`) : null
 			if (fx.kind === 'correct') { confetti(70, team?.color); replay(seat, 'jump') }
 			if (fx.kind === 'wrong') replay(seat, 'shake')
-			// La cara acompaña: el fallo alterna entre pena, enfado y llanto (igual en todos los dispositivos)
-			if (team && fx.kind === 'correct') flash(team.id, 'ecstatic')
-			if (team && fx.kind === 'wrong') flash(team.id, (['sad', 'angry', 'crying'] as const)[fx.id % 3])
-			if (team && fx.kind === 'rebound') flash(team.id, 'eager')
-			if (team && fx.kind === 'score' && fx.text?.startsWith('-')) flash(team.id, 'crying')
-			if (fx.kind === 'steal' && s.owner !== fx.team) flash(s.owner, 'shocked')
+			// La cara acompaña, con una variante distinta cada vez. El id del efecto hace de semilla,
+			// así todos los dispositivos ven la misma.
+			if (team && fx.kind === 'correct') flash(team.id, pickMood('correct', fx.id))
+			if (team && fx.kind === 'wrong') flash(team.id, pickMood('wrong', fx.id))
+			if (team && fx.kind === 'rebound') flash(team.id, pickMood('eager', fx.id))
+			if (team && fx.kind === 'score' && fx.text?.startsWith('-')) flash(team.id, pickMood('penalty', fx.id))
+			if (fx.kind === 'steal' && s.owner !== fx.team) flash(s.owner, pickMood('robbed', fx.id))
 			if (fx.kind === 'end') confetti(180)
 			if (fx.kind === 'steal' || fx.kind === 'rebound') {
 				const stamp = $('stamp')
@@ -456,7 +460,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 
 	// Vida propia: cada poco, un personaje tranquilo hace un gesto al azar
 	setInterval(() => {
-		const idle = [...root.querySelectorAll('.seat .chr.mood-calm, .seat .chr.mood-plotting, .seat .chr.mood-happy, .seat .chr.mood-thinking')]
+		const idle = [...root.querySelectorAll('.seat .chr.mood-calm, .seat .chr.mood-plotting, .seat .chr.mood-happy, .seat .chr.mood-thinking, .seat .chr.mood-bored, .seat .chr.mood-hmm, .seat .chr.mood-smug')]
 		const pick = idle[Math.floor(Math.random() * idle.length)]
 		if (!pick) return
 		const act = IDLE_ACTS[Math.floor(Math.random() * IDLE_ACTS.length)]

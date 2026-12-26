@@ -10,6 +10,31 @@ export type Mood =
 	| 'calm' | 'happy' | 'proud' | 'smug' | 'ecstatic' | 'party'
 	| 'thinking' | 'eager' | 'nervous' | 'plotting' | 'sneaky'
 	| 'shocked' | 'sad' | 'crying' | 'angry' | 'hate' | 'sulk' | 'sleepy'
+	// Variantes para que la misma jugada no se celebre ni se llore siempre igual
+	| 'dance' | 'starstruck' | 'laugh' | 'cool' | 'kiss'
+	| 'dizzy' | 'deflate' | 'frozen' | 'tantrum' | 'facepalm'
+	| 'evil' | 'betrayed' | 'chatter' | 'gulp' | 'idea' | 'hmm' | 'bored' | 'whistle'
+
+/** Varias expresiones para una misma situación; se elige una con `pickMood` */
+export const MOOD_SETS = {
+	correct: ['ecstatic', 'party', 'dance', 'starstruck', 'laugh', 'cool', 'kiss'],
+	wrong: ['sad', 'angry', 'crying', 'dizzy', 'deflate', 'frozen', 'tantrum', 'facepalm'],
+	penalty: ['crying', 'deflate', 'tantrum', 'dizzy'],
+	stealing: ['sneaky', 'evil', 'smug'],
+	robbed: ['shocked', 'betrayed', 'hate'],
+	resentful: ['hate', 'angry', 'sulk'],
+	nervous: ['nervous', 'chatter', 'gulp'],
+	thinking: ['thinking', 'hmm', 'idea'],
+	eager: ['eager', 'dance', 'happy'],
+	waiting: ['calm', 'calm', 'bored', 'whistle', 'sleepy'],
+	plotting: ['plotting', 'evil', 'smug'],
+	winner: ['party', 'dance', 'cool', 'starstruck'],
+	loser: ['sulk', 'sad', 'deflate', 'facepalm'],
+	lobby: ['happy', 'calm', 'whistle', 'dance'],
+} satisfies Record<string, Mood[]>
+
+/** Elige una variante de forma estable: la misma semilla da la misma cara en todos los dispositivos */
+export const pickMood = (set: keyof typeof MOOD_SETS, seed: number): Mood => MOOD_SETS[set][Math.abs(Math.floor(seed)) % MOOD_SETS[set].length]
 
 /** Gestos de reposo: cada cierto tiempo un personaje tranquilo hace uno al azar */
 export const IDLE_ACTS = ['act-look-l', 'act-look-r', 'act-hop', 'act-wiggle', 'act-nod', 'act-stretch', 'act-peek', 'act-spin'] as const
@@ -18,7 +43,7 @@ const INK = '#0b0f18'
 const WHITE = '#f4f7fb'
 const AMBER = '#f6b93b'
 
-type Eyes = 'open' | 'wide' | 'squint' | 'arc' | 'shut' | 'cross'
+type Eyes = 'open' | 'wide' | 'squint' | 'arc' | 'shut' | 'cross' | 'star' | 'dot'
 interface Face {
 	eyes: Eyes
 	/** Hacia dónde miran las pupilas */
@@ -42,6 +67,12 @@ const MOUTHS = {
 	pout: `<path d="M28 46 Q32 42 36 46" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`,
 	hum: `<circle cx="34" cy="45" r="2.2" fill="${INK}"/>`,
 	tongue: `<path d="M24 42 Q32 52 40 42 Z" fill="${INK}"/><path d="M29 46 q3 7 6 0z" fill="#ff6b81"/>`,
+	laugh: `<path class="x-jaw" d="M22 40 H42 Q42 54 32 54 Q22 54 22 40 Z" fill="${INK}"/><path d="M24 41h16v3H24z" fill="${WHITE}"/>`,
+	kiss: `<path d="M30 42 q5 1.5 0 3 q5 1.5 0 3" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
+	whistle: `<circle cx="32" cy="45" r="2.6" fill="none" stroke="${INK}" stroke-width="2.2"/>`,
+	zigzag: `<path d="M23 46 l3 -3 3 3 3 -3 3 3 3 -3 3 3" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+	fangs: `<path d="M22 41 Q32 53 42 41 Z" fill="${INK}"/><path d="M26 42l2 4 2-4zM34 42l2 4 2-4z" fill="${WHITE}"/>`,
+	tiny: `<path d="M30 46 h4" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`,
 }
 
 const EXTRAS = {
@@ -55,6 +86,16 @@ const EXTRAS = {
 	bang: `<text class="x-pop" x="50" y="16" font-family="sans-serif" font-weight="700" font-size="15" fill="#ff5d5d">!</text>`,
 	vein: `<path class="x-pop" d="M48 12h5M50.5 9.5v5M46 15l2-2M55 15l-2-2M46 9l2 2M55 9l-2 2" stroke="#ff5d5d" stroke-width="1.8" stroke-linecap="round"/>`,
 	cloud: `<g class="x-cloud" fill="#5b6478"><circle cx="24" cy="6" r="5"/><circle cx="32" cy="4" r="6"/><circle cx="40" cy="6" r="5"/></g>`,
+	joy: `<path class="x-tear" d="M15 30 q-3 5 0 7 q3 -2 0 -7z M49 30 q-3 5 0 7 q3 -2 0 -7z" fill="#7fd3ff"/>`,
+	shades: `<g class="x-shades"><path d="M15 26 h34 v6 q0 5 -7 5 h-3 q-6 0 -6 -6 h-2 q0 6 -6 6 h-3 q-7 0 -7 -5z" fill="${INK}"/><path d="M19 28 l5 5 M39 28 l5 5" stroke="${WHITE}" stroke-width="1.4" opacity=".6"/></g>`,
+	heart: `<path class="x-float" d="M52 14 q-3 -5 -6 -2 q-3 3 6 9 q9 -6 6 -9 q-3 -3 -6 2z" fill="#ff5d7a"/>`,
+	note: `<g class="x-float" fill="${AMBER}"><ellipse cx="50" cy="16" rx="3" ry="2.2"/><path d="M52.2 16 V5 l6 2 v3 l-4.5 -1.5 V16z"/></g>`,
+	bulb: `<g class="x-pop"><circle cx="50" cy="9" r="5.5" fill="${AMBER}"/><rect x="47.5" y="14" width="5" height="3.5" rx="1" fill="${WHITE}"/><path d="M50 0v-3M58 3l2.5-2M42 3l-2.5-2" stroke="${AMBER}" stroke-width="1.8" stroke-linecap="round"/></g>`,
+	spiral: `<g class="x-orbit" fill="${AMBER}"><circle cx="14" cy="14" r="2.2"/><circle cx="50" cy="12" r="2.2"/><circle cx="32" cy="6" r="2.2"/></g>`,
+	ice: `<g fill="#bfe9ff" opacity=".9"><path d="M14 60 l3 -8 3 8z M26 60 l3 -10 3 10z M40 60 l3 -9 3 9z"/><path class="x-pop" d="M6 26h6M9 23v6M52 34h6M55 31v6" stroke="#bfe9ff" stroke-width="1.6" stroke-linecap="round"/></g>`,
+	hand: `<g class="x-hand"><rect x="20" y="24" width="24" height="13" rx="6" fill="${WHITE}" stroke="${INK}" stroke-width="1.6"/><path d="M26 25v11M32 25v11M38 25v11" stroke="${INK}" stroke-width="1" opacity=".5"/></g>`,
+	crack: `<path class="x-pop" d="M46 22 l4 -5 -3 -1 4 -5" fill="none" stroke="#ff5d5d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+	gulp: `<path class="x-drop" d="M51 18 q3.4 5.5 0 8 q-3.4 -2.5 0 -8z M13 22 q2.6 4.4 0 6.4 q-2.6 -2 0 -6.4z" fill="#7fd3ff"/>`,
 }
 
 const FACES: Record<Mood, Face> = {
@@ -76,12 +117,32 @@ const FACES: Record<Mood, Face> = {
 	hate: { eyes: 'squint', look: [2, 0], brows: 3.5, mouth: 'frown', extras: ['steam'] },
 	sulk: { eyes: 'open', look: [-2, 2], brows: 2, mouth: 'pout', extras: ['cloud'] },
 	sleepy: { eyes: 'shut', mouth: 'flat', extras: ['zzz'] },
+	dance: { eyes: 'arc', mouth: 'grin', extras: ['note', 'blush'] },
+	starstruck: { eyes: 'star', brows: 0, mouth: 'open', extras: ['stars'] },
+	laugh: { eyes: 'arc', mouth: 'laugh', extras: ['joy'] },
+	cool: { eyes: 'open', mouth: 'smirk', extras: ['shades'] },
+	kiss: { eyes: 'arc', mouth: 'kiss', extras: ['heart', 'blush'] },
+	dizzy: { eyes: 'cross', mouth: 'wavy', extras: ['spiral'] },
+	deflate: { eyes: 'dot', brows: -2, mouth: 'tiny' },
+	frozen: { eyes: 'wide', mouth: 'zigzag', extras: ['ice'] },
+	tantrum: { eyes: 'shut', brows: 3.5, mouth: 'wail', extras: ['vein', 'steam'] },
+	facepalm: { eyes: 'shut', mouth: 'flat', extras: ['hand'] },
+	evil: { eyes: 'squint', brows: 3.5, mouth: 'fangs' },
+	betrayed: { eyes: 'wide', look: [0, 1], brows: -3, mouth: 'wavy', extras: ['tears', 'crack'] },
+	chatter: { eyes: 'wide', brows: -2, mouth: 'teeth', extras: ['sweat'] },
+	gulp: { eyes: 'wide', look: [0, -1], brows: -2.5, mouth: 'tiny', extras: ['gulp'] },
+	idea: { eyes: 'wide', look: [1.5, -2.5], brows: 0, mouth: 'open', extras: ['bulb'] },
+	hmm: { eyes: 'squint', look: [-2.2, -1.5], brows: 1, mouth: 'pout', extras: ['question'] },
+	bored: { eyes: 'squint', look: [0, -2.4], mouth: 'flat' },
+	whistle: { eyes: 'open', look: [2.4, -1.5], mouth: 'whistle', extras: ['note'] },
 }
 
 function eyes(kind: Eyes, [dx, dy]: [number, number] = [0, 0]) {
 	const each = (draw: (cx: number) => string) => draw(24) + draw(40)
 	if (kind === 'arc') return each((cx) => `<path d="M${cx - 5} 33 q5 -7 10 0" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`)
 	if (kind === 'shut') return each((cx) => `<path d="M${cx - 5} 32 q5 3 10 0" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`)
+	if (kind === 'star') return `<g class="x-stars">${each((cx) => `<path d="M${cx} 24.5l2 4.3 4.7.6-3.4 3.2.9 4.7-4.2-2.3-4.2 2.3.9-4.7-3.4-3.2 4.7-.6z" fill="${AMBER}" stroke="${INK}" stroke-width="1"/>`)}</g>`
+	if (kind === 'dot') return each((cx) => `<circle cx="${cx}" cy="32" r="2" fill="${INK}"/>`)
 	if (kind === 'cross') return each((cx) => `<path d="M${cx - 4} 27l8 8M${cx + 4} 27l-8 8" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`)
 	const ry = kind === 'wide' ? 7.2 : kind === 'squint' ? 3.2 : 6
 	const pupil = kind === 'wide' ? 2.1 : 2.7
