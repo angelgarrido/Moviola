@@ -3,14 +3,18 @@
 import './style.css'
 import { DEMO, type Session, createRoom, joinRoom, makeTmdb } from './api'
 import { characterSvg } from './characters'
-import { Game } from './game'
+import { Game, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
+import { cachedDiscover } from './tmdbCache'
 import type { Options, PadMessage, Snapshot } from './types'
 import { createUi } from './ui'
 
 const app = document.getElementById('app')!
 const params = new URLSearchParams(location.search)
 const OPTIONS_KEY = 'moviolaOptions'
+const PLAYED_KEY = 'moviolaPlayed'
+/** Enough for many evenings; past it the oldest are forgotten first */
+const PLAYED_LIMIT = 3000
 const HEARTBEAT_MS = 4000
 const PAD_HELLO_MS = 15000
 const PAD_TIMEOUT_MS = 40000
@@ -76,7 +80,8 @@ async function host(session: Session) {
 		channel?.publish(snapshot)
 		if (snapshot.phase === 'lobby') saveOptions(snapshot.opts)
 	}
-	const game = new Game({ tmdb: makeTmdb(session.token), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, onChange: publish }, session.room)
+	const tmdb = DEMO ? makeTmdb(session.token) : cachedDiscover(makeTmdb(session.token), browserStorage())
+	const game = new Game({ tmdb, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, played: playedMovies(), onChange: publish }, session.room)
 	game.setOptions(loadOptions())
 	if (DEMO) Object.assign(window, { moviola: game }) // para curiosear y para las pruebas de navegador
 
@@ -119,6 +124,48 @@ function loadOptions(): Partial<Options> {
 		return {}
 	}
 }
+/** Some browsers throw on merely reading `localStorage` when site data is blocked */
+function browserStorage(): Storage | null {
+	try {
+		return localStorage
+	} catch {
+		return null
+	}
+}
+
+/** Movies played on this screen, kept in the browser so the next games skip them */
+function playedMovies(): PlayedMovies {
+	if (DEMO) return new Set() // demo ids would clash with real TMDB ids
+	const ids = new Set<number>()
+	try {
+		const stored = JSON.parse(localStorage.getItem(PLAYED_KEY) ?? '[]')
+		if (Array.isArray(stored)) for (const id of stored) if (Number.isInteger(id)) ids.add(id)
+	} catch {
+		// nothing remembered: every movie is new
+	}
+	const save = () => {
+		try {
+			localStorage.setItem(PLAYED_KEY, JSON.stringify([...ids])) // a Set keeps insertion order, oldest first
+		} catch {
+			// without storage they are only remembered until the page closes
+		}
+	}
+	return {
+		has: (id) => ids.has(id),
+		add: (id) => {
+			ids.delete(id) // re-adding moves a replayed movie to the end, so it is not among the first forgotten
+			ids.add(id)
+			for (const oldest of ids) {
+				if (ids.size <= PLAYED_LIMIT) break
+				ids.delete(oldest)
+			}
+			save()
+		},
+		clear: () => { ids.clear(); save() },
+		get size() { return ids.size },
+	}
+}
+
 function saveOptions(options: Options) {
 	try {
 		localStorage.setItem(OPTIONS_KEY, JSON.stringify(options))

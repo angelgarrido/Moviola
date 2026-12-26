@@ -23,7 +23,7 @@ Last reviewed: 2026-12-26.
 | Repository | <https://github.com/angelgarrido/moviola> | Public. Renamed from `Moviola` on 2026-12-26; GitHub redirects the old URL. Default branch `main`. Merged branches are deleted automatically. |
 | Pull requests | <https://github.com/angelgarrido/moviola/pulls> | #1 (SST real-time app), #2 (brand and characters) and #4 (Claude Code setup, CI) merged. |
 | CI | GitHub Actions, `.github/workflows/ci.yml` | Jobs `checks`, `attribution`, `secrets` (gitleaks). No deploy job. |
-| Branch protection | GitHub → Settings → Branches → `main` | On since 2026-12-26, for admins too. Requires a PR (no approval needed, since there's a single developer), the `checks`, `attribution` and `secrets` jobs passing on an up-to-date branch, and resolved conversations. No force pushes or deletion. |
+| Branch protection | GitHub → Settings → Branches → `main` | On since 2026-12-26, for admins too. Requires a PR (no approval needed, since there's a single developer), the `checks`, `attribution` and `secrets` jobs passing on the PR, and resolved conversations. The PR doesn't have to be up to date with `main` (turned off 2026-12-26: GitHub still blocks conflicts, and CI runs again on `main` after each merge). No force pushes or deletion. |
 | Legacy site | GitHub Pages: <https://angelgarrido.github.io/moviola/> | Built from `main` (root `index.html`, the old single-file version). To retire once `moviola.agp.cat` works. |
 
 ## AWS

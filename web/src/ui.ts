@@ -301,6 +301,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				${select('zoom', 'Dificultad', [[false, 'Fotograma completo'], [true, 'Recorte ampliado']])}
 				${select('aloud', 'Respuesta', [[true, 'En voz alta (en grupo)'], [false, 'Escribir el título']])}
 				${select('trailer', 'Pista de 5 segundos', [[false, 'Ráfaga de fotogramas'], [true, 'Trozo del tráiler']])}
+				${select('depth', 'Películas', [[15, 'Muy conocidas'], [50, 'Conocidas'], [150, 'Para cinéfilos']])}
 			</div>
 			<div class="row checks">
 				${toggle('steal', 'Robo')}${select('stealsPerTeam', 'Robos por equipo', [[1, '1'], [2, '2'], [3, '3']])}
@@ -344,10 +345,18 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				</div>
 				<h2>Partida</h2>
 				${optionsHtml(s.opts)}
+				${playedHtml(ctx.host.playedCount)}
 				${s.error ? `<p class="bad">${esc(s.error)}</p>` : ''}
 				<button class="primary wide big" data-ui="start">Empezar</button>
 			</div>
 		</div>`
+	}
+
+	function playedHtml(count: number) {
+		if (!count) return ''
+		const movies = count === 1 ? '1 película' : `${count} películas`
+		return `<p class="muted">Ya se han jugado ${movies} en esta pantalla: no se repiten mientras queden otras.
+			<button class="ghost small" data-ui="forget">Olvidar películas jugadas</button></p>`
 	}
 
 	function endHtml(s: Snapshot) {
@@ -429,6 +438,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (data.ui === 'removeTeam') host.removeLastTeam()
 		if (data.ui === 'start') void host.start()
 		if (data.ui === 'lobby') host.backToLobby()
+		if (data.ui === 'forget') host.forgetPlayed()
 		if (data.ui === 'cat') {
 			const index = Number(data.i)
 			const cats = snap.opts.cats.includes(index) ? snap.opts.cats.filter((c) => c !== index) : [...snap.opts.cats, index]
