@@ -1118,6 +1118,23 @@ describe('movie variety', () => {
 		expect(requested.length - 1 + pagesLeft.length).toBe(depth) // the first request only counts the pages
 	})
 
+	// Options saved before «Sin cortos» existed have no `noShorts`: they must still leave shorts out
+	it.each([
+		['on by default, even for options saved without it', {}, 30],
+		['off', { noShorts: false }, undefined],
+	] as [string, Partial<Options>, number | undefined][])('with «Sin cortos» %s, every discover request asks for that minimum runtime', async (_, options, runtime) => {
+		const discovered: Record<string, unknown>[] = []
+		const recording: Tmdb = async (path, params = {}) => {
+			if (path === '/discover/movie') discovered.push(params)
+			return pagedTmdb(3)(path, params)
+		}
+		const { s } = await newGame(options, 2, { tmdb: recording })
+		expect(s.phase).toBe('guess')
+		expect(discovered.length).toBeGreaterThan(1)
+		for (const params of discovered) expect(params['with_runtime.gte']).toBe(runtime)
+		if (runtime === undefined) expect(discovered.every((params) => !('with_runtime.gte' in params))).toBe(true)
+	})
+
 	it('forgetting the played movies empties the memory and repaints the lobby', async () => {
 		const played = new Set<number>()
 		const { game, snapshots } = await newGame({}, 2, { played })
