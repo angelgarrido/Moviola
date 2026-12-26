@@ -11,6 +11,8 @@ const MOVIES = Array.from({ length: 40 }, (_, i) => ({
 	backdrop_path: `demo:${i + 1}:0`,
 }))
 const SAGA = { id: 7, name: 'Saga de Prueba' }
+const GENRES = ['Aventura', 'Comedia', 'Misterio', 'Ciencia ficción', 'Drama']
+const ACTORS = ['Alba Telón', 'Bruno Claqueta', 'Carla Foco', 'Dani Plano', 'Elsa Grúa', 'Fidel Atrezo', 'Gala Butaca', 'Hugo Rodaje']
 const inSaga = (id: number) => id % 4 === 0
 
 export const demoTmdb: Tmdb = async (path, params = {}) => {
@@ -27,7 +29,15 @@ export const demoTmdb: Tmdb = async (path, params = {}) => {
 		const id = Number(detail[1])
 		return {
 			belongs_to_collection: inSaga(id) ? SAGA : null,
-			images: { backdrops: [1, 2, 3, 4].map((k) => ({ file_path: `demo:${id}:${k}`, iso_639_1: null })) },
+			// The title appears in the texts on purpose: the game has to hide it
+			tagline: `Nada volverá a ser igual después de Película ${id}.`,
+			overview: `Película ${id} cuenta el viaje de una proyeccionista que encuentra un rollo sin etiqueta. Al proyectarlo descubre que la historia cambia cada noche, y que alguien de la sala la está reescribiendo.`,
+			genres: [0, 1].map((k) => ({ name: GENRES[(id + k * 2) % GENRES.length] })),
+			credits: { cast: [0, 1, 2, 3, 4, 5].map((order) => ({ name: ACTORS[(id + order) % ACTORS.length], order, profile_path: `demo:${id + order}:actor` })) },
+			images: {
+				backdrops: [1, 2, 3, 4].map((k) => ({ file_path: `demo:${id}:${k}`, iso_639_1: null })),
+				posters: [{ file_path: `demo:${id}:poster`, iso_639_1: null }],
+			},
 		}
 	}
 	return { results: [] }
