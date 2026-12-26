@@ -457,7 +457,7 @@ export class Game {
 			if (fits) this.award(team, POINTS.placed)
 			this.log(fits ? `Rebote de línea: ${team.name} se la queda, +${POINTS.placed}.` : `${team.name} tampoco acierta el hueco.`, fits ? 'good' : 'bad')
 		}
-		this.fx(fits ? 'correct' : 'wrong', team.id)
+		this.fx(fits ? 'placed' : 'misplaced', team.id)
 
 		const canRebound = !fits && s.kind !== 'lineRebound' && s.opts.lineRebound && s.teams.length > 1
 		if (!canRebound) return this.reveal()

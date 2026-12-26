@@ -41,7 +41,7 @@ Moviola es **el amigo que organiza la noche de cine**: sabe de películas pero n
 3. **Verbos de rodaje.** El juego dirige una película: se adivina, se coloca, se roba, se rebota, se dice acción.
 4. **Dice lo que pasa y lo que vale.** "Robo fallido de Los Cameos: −2." Sin rodeos ni adornos.
 5. **Nombra a los equipos.** Siempre por su nombre, nunca "equipo 2" ni "el jugador activo".
-6. **Humor en los nombres, claridad en las reglas.** La gracia va en los nombres de equipo, los sellos y los personajes. Las instrucciones y los errores no hacen chistes.
+6. **Humor en los nombres, claridad en las reglas.** La gracia va en los nombres de equipo, los titulares del cartel y los personajes. Las instrucciones y los errores no hacen chistes.
 
 ### El tono (cambia con el momento)
 
@@ -172,7 +172,7 @@ El verde y el rojo de significado no cuentan como colores de equipo: van siempre
 
 | Papel | Fuente | Uso |
 | --- | --- | --- |
-| Titulares | **Bebas Neue** | Nombre del equipo en turno, marcador, años, sellos, código de sala |
+| Titulares | **Bebas Neue** | Nombre del equipo en turno, marcador, años, titulares del cartel, código de sala |
 | Texto | **DM Sans** (400, 500, 700) | Todo lo demás |
 
 - Bebas Neue solo en mayúsculas, con algo de espaciado, y nunca en párrafos.
@@ -233,14 +233,16 @@ Están dibujados por código en `web/src/characters.ts`.
 ## 10. Movimiento
 
 1. **Todo movimiento cuenta algo:** quién juega, qué acaba de pasar o qué viene. Si no cuenta nada, sobra.
-2. **Entradas con rebote, salidas discretas.** Los sellos y la claqueta caen con peso; lo que se va, se desvanece.
-3. **Un protagonista cada vez.** El confeti, el sello y el salto del personaje no compiten: celebran lo mismo.
+2. **Entradas con rebote, salidas discretas.** El cartel y la claqueta caen con peso; lo que se va, se desvanece.
+3. **Un protagonista cada vez.** El confeti, el cartel y el salto del personaje no compiten: celebran lo mismo.
 4. **Rápido.** Entre 0,3 y 0,9 segundos. Solo el telón (1 s) y la cuenta atrás (1 s) se toman su tiempo, porque crean expectación.
 5. **Respeto.** Con "reducir movimiento" activado no hay animaciones y el juego se entiende igual.
+6. **El cartel cuenta la jugada.** Cada momento clave (acierto, fallo, robo, rebote, carta bien o mal colocada, final) sale en un cartel grande con el personaje del equipo, un titular y los puntos, legible a tres metros. Varios titulares por momento («¡Fallo!», «¡Corten!», «¡Frío, frío!»…), para que no se repita. Nunca tapa los botones.
+7. **Destellos con medida.** Solo el robo, el acierto y el final bañan la pantalla del color del equipo: un único barrido de medio segundo, nunca un parpadeo. El fallo quema el fotograma como celuloide recalentado. Sobre el color del equipo, el personaje lleva un contorno oscuro para no perderse.
 
 ## 11. Sonido
 
-Pendiente. Cuando llegue: claqueta al cambiar de turno, proyector en la cuenta atrás, un golpe seco para los sellos y una fanfarria corta al final. Siempre con un botón para silenciar a la vista.
+Solo suena la pantalla, nunca los móviles. Los sonidos se generan en el navegador (sin archivos) y cada momento tiene varias versiones para no cansar: el fallo puede ser un zumbador, un trombón triste, un «bonk» o un silbato que cae. Claqueta al cambiar de turno, tictac de proyector en la cuenta atrás, un golpe seco para el robo y una fanfarria corta al final. El botón «Silenciar» está siempre a la vista en la pantalla, y el sonido se activa con el primer toque («Empezar»).
 
 ## 12. Accesibilidad
 
@@ -257,4 +259,4 @@ Asumidas para avanzar y fáciles de cambiar:
 2. **Tratamiento:** se habla de vosotros, pensando en España. Para otros países habría que revisarlo.
 3. **Sin emojis** en la interfaz, ahora que los personajes son propios.
 4. **Eslogan.** Propuesta: "Adivina, coloca y roba". Alternativa: "La noche de cine se juega".
-5. **Sonido y música**, sin definir.
+5. **Música**, sin definir. El sonido ya está definido (apartado 11).
