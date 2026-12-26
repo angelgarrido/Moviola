@@ -5,6 +5,7 @@ import { DEMO, type Session, createRoom, joinRoom, makeTmdb } from './api'
 import { characterSvg } from './characters'
 import { Game, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
+import { cachedDiscover } from './tmdbCache'
 import type { Options, PadMessage, Snapshot } from './types'
 import { createUi } from './ui'
 
@@ -79,7 +80,8 @@ async function host(session: Session) {
 		channel?.publish(snapshot)
 		if (snapshot.phase === 'lobby') saveOptions(snapshot.opts)
 	}
-	const game = new Game({ tmdb: makeTmdb(session.token), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, played: playedMovies(), onChange: publish }, session.room)
+	const tmdb = DEMO ? makeTmdb(session.token) : cachedDiscover(makeTmdb(session.token), browserStorage())
+	const game = new Game({ tmdb, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, played: playedMovies(), onChange: publish }, session.room)
 	game.setOptions(loadOptions())
 	if (DEMO) Object.assign(window, { moviola: game }) // para curiosear y para las pruebas de navegador
 
@@ -122,6 +124,15 @@ function loadOptions(): Partial<Options> {
 		return {}
 	}
 }
+/** Some browsers throw on merely reading `localStorage` when site data is blocked */
+function browserStorage(): Storage | null {
+	try {
+		return localStorage
+	} catch {
+		return null
+	}
+}
+
 /** Movies played on this screen, kept in the browser so the next games skip them */
 function playedMovies(): PlayedMovies {
 	if (DEMO) return new Set() // demo ids would clash with real TMDB ids
