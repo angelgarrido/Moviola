@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type ReloadEnv, buildLabel, reloadLatest } from '../reload'
+import { type ReloadEnv, buildLabel, offersReload, reloadLatest } from '../reload'
 
 function fakeEnv(overrides: Partial<ReloadEnv> = {}) {
 	const deleted: string[] = []
@@ -83,5 +83,18 @@ describe('buildLabel', () => {
 
 	it.each([[undefined], [''], ['not a date']])('says nothing without a build time (%j)', (stamp) => {
 		expect(buildLabel(stamp, 'Europe/Madrid')).toBe('')
+	})
+})
+
+describe('offersReload', () => {
+	it.each([
+		['dev', true],
+		['angel', true],
+		// No stage: demo mode or a local build
+		[undefined, true],
+		['', true],
+		['prod', false],
+	])('on stage %j the reload button shows: %s', (stage, shown) => {
+		expect(offersReload(stage)).toBe(shown)
 	})
 })

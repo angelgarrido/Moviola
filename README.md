@@ -84,7 +84,7 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 
 ## Si la tele enseña una versión antigua
 
-Tras un despliegue, la portada tiene el botón «Recargar la última versión»: vacía lo que el navegador tenga guardado y vuelve a pedir la página. Al lado sale la fecha de la versión cargada, para comparar dos dispositivos de un vistazo.
+Tras un despliegue, la portada tiene el botón «Recargar la última versión»: vacía lo que el navegador tenga guardado y vuelve a pedir la página y sus archivos. El botón sale en todos los stages menos en `prod`. Al lado sale la fecha de la versión cargada, para comparar dos dispositivos de un vistazo.
 
 ## Pendiente
 

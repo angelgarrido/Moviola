@@ -59,6 +59,14 @@ export function browserReloadEnv(): ReloadEnv {
 	}
 }
 
+/**
+ * The button is a tool for trying out deploys, so players in production never see it. Every other
+ * stage has it, and so does a build with no stage at all (demo mode, a local build).
+ */
+export function offersReload(stage: string | undefined): boolean {
+	return stage !== 'prod'
+}
+
 /** «Versión del 26 dic, 17:05», so two devices can be compared at a glance; empty without a build time */
 export function buildLabel(stamp: string | undefined, timeZone?: string): string {
 	const built = new Date(stamp ?? '')
