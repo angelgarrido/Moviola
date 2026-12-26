@@ -416,6 +416,7 @@ export class Game {
 
 	private aim(slot: number) {
 		const place = this.snap.place!
+		if (place.aim === slot) return // a mashed button shouldn't republish the snapshot
 		if (!place.line.some((item) => 'slot' in item && item.slot === slot)) return // only gaps on offer
 		place.aim = slot
 		this.emit()

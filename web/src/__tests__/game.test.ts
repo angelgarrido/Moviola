@@ -241,12 +241,55 @@ describe('choosing a gap before placing', () => {
 		expect(s.place?.aim).toBeUndefined()
 	})
 
-	it('the aim starts empty again when the line rebounds to the next team', async () => {
+	it('the aim starts empty again when the line rebounds, and the next team aims on its own line', async () => {
 		const { game, s } = await newGame({ steal: false })
 		await game.command(0, rightGuess(game))
 		await game.command(0, { a: 'aim', i: slotFor(game, 0, false) })
 		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
 		expect([s.phase, s.actor, s.kind, s.place?.aim]).toEqual(['place', 1, 'lineRebound', undefined])
+		await game.command(0, { a: 'aim', i: 0 }) // the team that just failed can't aim any more
+		expect(s.place?.aim).toBeUndefined()
+		await game.command(1, { a: 'aim', i: 1 })
+		expect(s.place?.aim).toBe(1)
+	})
+
+	it('placing uses the gap chosen in the command, not the one aimed at', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'aim', i: slotFor(game, 0, false) })
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect([s.phase, s.teams[0].score, s.teams[0].timeline.length]).toEqual(['reveal', POINTS.clean + POINTS.placed, 2])
+	})
+
+	it('ignores an aim while the team is still guessing', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, { a: 'aim', i: 0 })
+		expect([s.phase, s.place]).toEqual(['guess', undefined])
+	})
+
+	it('ignores an aim at a gap the line does not offer (between two cards of the same year)', async () => {
+		const { game, s } = await newGame({ steal: false })
+		s.teams[0].timeline = [{ year: 1990, title: 'A' }, { year: 1990, title: 'B' }]
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'aim', i: 1 })
+		expect(s.place?.aim).toBeUndefined()
+	})
+
+	it('a thief who guessed right aims on its own line', async () => {
+		const { game, s } = await newGame()
+		await game.command(1, { a: 'steal' })
+		await game.command(1, rightGuess(game))
+		await game.command(1, { a: 'aim', i: 1 })
+		expect([s.phase, s.actor, s.kind, s.place?.aim]).toEqual(['place', 1, 'stealLine', 1])
+	})
+
+	it('aiming at the same gap again sends nothing new', async () => {
+		const { game, snapshots } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'aim', i: 0 })
+		const before = snapshots.length
+		await game.command(0, { a: 'aim', i: 0 })
+		expect(snapshots).toHaveLength(before)
 	})
 })
 
