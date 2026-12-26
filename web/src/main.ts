@@ -7,6 +7,7 @@ import { deviceName, joinMessage } from './device'
 import { Game, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
 import { readSavedHost } from './session'
+import { unlockSound } from './sound'
 import { cachedDiscover } from './tmdbCache'
 import type { Options, PadMessage, Snapshot } from './types'
 import { createUi } from './ui'
@@ -261,6 +262,7 @@ async function join(room: string) {
 	app.addEventListener('click', (event) => {
 		const button = (event.target as HTMLElement).closest<HTMLElement>('[data-team]')
 		if (!button || ui) return
+		unlockSound() // this tap is what lets an iPhone play the «your turn» chime later
 		choice = button.dataset.team === 'viewer' ? null : Number(button.dataset.team)
 		sessionStorage.setItem(teamKey, choice == null ? 'viewer' : String(choice))
 		startUi()

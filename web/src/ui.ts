@@ -3,7 +3,7 @@
 import qrcode from 'qrcode-generator'
 import { type Announcement, announce } from './announce'
 import { imageUrl } from './api'
-import { padStep, tvLine } from './narrate'
+import { attentionKey, padStep, tvLine } from './narrate'
 import { CATEGORIES } from './categories'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { CLUE_KINDS } from './clues'
@@ -571,6 +571,20 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		}
 	}
 
+	// ── Phone nudge ─────────────────────────────────────────────────────────────
+
+	let lastAttention: string | null = null
+
+	/** Buzzes once when the team has something new to do: vibrates, or chimes where it can't (iPhones) */
+	function nudge(s: Snapshot) {
+		const key = attentionKey(s, ctx.team)
+		if (key === lastAttention) return
+		lastAttention = key
+		if (!key) return
+		const vibrated = 'vibrate' in navigator && navigator.vibrate([140, 70, 140])
+		if (!vibrated) playSound('turn')
+	}
+
 	// ── Announcer card ──────────────────────────────────────────────────────────
 
 	const CARD_MS = 2000
@@ -611,8 +625,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 
 	// ── Entrada del usuario ─────────────────────────────────────────────────────
 
-	if (ctx.role === 'host') {
-		// Sound needs a user gesture first; the tap on «Empezar» (or any other) unlocks it
+	if (ctx.role !== 'viewer') {
+		// Sound needs a user gesture first; the tap on «Empezar» (or any other) unlocks it. Phones only
+		// use it for the «your turn» chime when they can't vibrate.
 		root.addEventListener('pointerdown', unlockSound)
 		root.addEventListener('keydown', unlockSound)
 	}
@@ -716,6 +731,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		// The TV (and a viewer on another screen) fits the game in one screen; see `html.tv-game` in style.css
 		document.documentElement.classList.toggle('tv-game', inGame && ctx.role !== 'pad')
 		root.classList.toggle('my-turn', ctx.role === 'pad' && inGame && ctx.team === s.actor)
+		if (ctx.role === 'pad') nudge(s)
 		$('layout').hidden = !inGame
 		$('full').hidden = inGame
 		renderMarquee(s)
