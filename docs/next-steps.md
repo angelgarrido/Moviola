@@ -6,25 +6,22 @@ Last reviewed: 2026-12-26.
 
 ## Where we are
 
-- **First deploy done.** `dev.moviola.agp.cat` is up, and one game was played there with phones, on the old voice flow (the answering team judged itself).
-- **Merged since, not yet played on `dev`:**
-  - voice mode with «¡Lo sé!», a rival judging and the new scoring (#9);
-  - the TV announcer, flashes and sounds (#8);
-  - no repeated films and the TMDB list cache (#11);
-  - the timeline on the TV (#10);
-  - «Personajes» in place of «Eslogan» (#23);
-  - the timed hidden poster (#24);
-  - the TV fitting the screen (#21);
-  - the status line and the phones' steps (#22);
-  - the join bubble.
+- **Deployed and played twice on `dev.moviola.agp.cat`** with phones: first on the old voice flow, then on the new one («¡Lo sé!», a rival judging, the timed poster, the TV status line).
+- **Merged since the second game, not yet played:**
+  - a time limit for every question kind, with half the time for rebounds and steals (#32);
+  - the phone buzzing when its team has something to do, with a chime on iPhones (#34);
+  - bigger actor photos in «Reparto» (#33);
+  - the frame and the hidden poster coming up more often (#35);
+  - the game surviving a reload of the TV (#17).
 - The old single-file version in the root `index.html` is still what GitHub Pages serves.
 
 ## 1. Play the new version on `dev`
 
 No issue. A person deploys (`npm run sso`, then `npm run deploy:dev`, from an up-to-date `main`) and plays a full game with phones. Things to look at:
 
-- **Voice mode with a rival judging.** Who taps «Destapar» and the verdict, and whether the room follows it from the TV line.
-- **The timed poster.** Whether 15 seconds feels right, whether the effects are fair, and whether the tick sound works on the TV.
+- **The time limit.** Whether 30 seconds (and 15 for rebounds and steals) feels right, and whether the room notices the time bar under the screen.
+- **The buzz.** A real Android vibration, and the iPhone chime (silent mode mutes it).
+- **A reload of the TV mid-game.** It should come straight back to the same room and turn.
 - **Quiz clues with real data.** How many films have a poster without text, three usable Spanish character names, and a synopsis long enough. If a kind hardly ever comes up, decide whether to fall back to English data or drop it.
 - **TMDB category ids.** `docs/inventory.md` says they were checked against the API, while an earlier version of this document said they were written from memory. A real game with each category settles it.
 - **Trailers.** Whether the 5-second trailer hint works on a TV browser, and whether YouTube's overlay shows the title.
