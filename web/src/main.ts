@@ -3,6 +3,7 @@
 import './style.css'
 import { DEMO, type Session, createRoom, joinRoom, makeTmdb } from './api'
 import { characterSvg } from './characters'
+import { deviceName, joinMessage } from './device'
 import { Game, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
 import { cachedDiscover } from './tmdbCache'
@@ -73,7 +74,7 @@ function home() {
 async function host(session: Session) {
 	let channel: Channel | null = null
 	let ui: ReturnType<typeof createUi> | null = null
-	const pads = new Map<string, { team: number | null; seen: number }>()
+	const pads = new Map<string, { team: number | null; seen: number; device?: string }>()
 
 	const publish = (snapshot: Snapshot) => {
 		ui?.update(snapshot)
@@ -98,11 +99,18 @@ async function host(session: Session) {
 	const onPadMessage = (message: PadMessage) => {
 		if (!message || typeof message.pad !== 'string') return
 		if (message.t === 'hello') {
-			pads.set(message.pad, { team: message.team, seen: Date.now() })
+			// Hellos repeat every few seconds: only a new phone, or one that switched team, gets a bubble
+			const known = pads.get(message.pad)
+			const announced = known?.device != null
+			if (message.device != null && (!announced || known.team !== message.team)) {
+				const team = message.team == null ? null : game.snap.teams[message.team]?.name
+				if (message.team == null || team) ui?.toast(joinMessage(message.device, team ?? null))
+			}
+			pads.set(message.pad, { team: message.team, seen: Date.now(), device: message.device })
 			countPads()
 			channel?.publish(structuredClone(game.snap)) // quien acaba de llegar necesita el estado ya
 		} else if (message.t === 'cmd') {
-			pads.set(message.pad, { team: message.team, seen: Date.now() })
+			pads.set(message.pad, { ...pads.get(message.pad), team: message.team, seen: Date.now() }) // keeps its name, so no second bubble
 			void game.command(message.team, message.cmd)
 		}
 	}
@@ -192,7 +200,9 @@ async function join(room: string) {
 	let latest: Snapshot | null = null
 	let ui: ReturnType<typeof createUi> | null = null
 
-	const hello = () => channel.publish({ t: 'hello', pad: padId, team: choice ?? null } satisfies PadMessage)
+	const device = deviceName(navigator.userAgent)
+	// The name goes only once the phone has chosen a team or to watch: before that it isn't a viewer yet
+	const hello = () => channel.publish({ t: 'hello', pad: padId, team: choice ?? null, device: choice === undefined ? undefined : device } satisfies PadMessage)
 
 	function startUi() {
 		app.innerHTML = ''

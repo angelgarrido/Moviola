@@ -135,6 +135,6 @@ export type Command =
 	| { a: 'ready' }
 
 /** Lo que viaja de un mando a la pantalla */
-export type PadMessage = { t: 'hello'; pad: string; team: number | null } | { t: 'cmd'; pad: string; team: number; cmd: Command }
+export type PadMessage = { t: 'hello'; pad: string; team: number | null; /** A friendly name for the TV's join bubble (untrusted) */ device?: string } | { t: 'cmd'; pad: string; team: number; cmd: Command }
 
 export type Tmdb = (path: string, params?: Record<string, string | number | boolean>) => Promise<any>
