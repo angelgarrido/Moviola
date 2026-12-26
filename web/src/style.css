@@ -232,7 +232,19 @@ button.steal:active { transform: translateY(6px); box-shadow: 0 2px 0 color-mix(
 .card .year { font-family: var(--display); font-size: 26px; color: var(--amber); min-width: 56px; font-variant-numeric: tabular-nums; }
 button.slot { background: color-mix(in srgb, var(--c) 10%, transparent); color: var(--text); border: 1px dashed var(--c); padding: 10px; font-weight: 500; }
 button.slot:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
-.gap { height: 4px; border-radius: 2px; background: var(--line); margin: 0 30%; }
+button.slot.aimed { background: color-mix(in srgb, var(--c) 40%, transparent); border-style: solid; font-weight: 700; }
+
+/* The whole timeline in one row on the TV and for viewers: it always fits, so nobody has to scroll */
+.line-row { display: flex; align-items: stretch; gap: 4px; padding: 10px 8px; border-radius: 10px; background: #05070c;
+	border-top: 8px dashed color-mix(in srgb, var(--c) 60%, #000); border-bottom: 8px dashed color-mix(in srgb, var(--c) 60%, #000); }
+.chip { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 8px; background: var(--solid); border: 1px solid var(--line); }
+.chip b { font-family: var(--display); font-weight: 400; font-size: clamp(18px, 2.4vw, 30px); color: var(--amber); font-variant-numeric: tabular-nums; }
+.chip small { width: 100%; text-align: center; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mark { flex: none; width: 6px; border-radius: 3px; background: var(--line); transition: width .3s; }
+.mark.aimed { width: clamp(44px, 6vw, 80px); display: grid; place-items: center; background: color-mix(in srgb, var(--c) 30%, transparent); border: 2px solid var(--c); box-shadow: 0 0 24px -4px var(--c); }
+.mark.aimed i { font-style: normal; font-family: var(--display); font-size: clamp(24px, 3vw, 40px); color: var(--c); animation: hover 1.2s ease-in-out infinite alternate; }
+@keyframes hover { to { transform: translateY(-5px); } }
+.aim-label { font-family: var(--display); font-size: clamp(26px, 3.4vw, 44px); letter-spacing: .04em; color: var(--c); margin: 4px 0; }
 .reveal { display: flex; gap: 14px; align-items: flex-start; }
 .reveal img { width: 96px; border-radius: 8px; flex: none; box-shadow: 0 14px 30px -14px #000; animation: flip .7s ease-out both; }
 @keyframes flip { from { transform: perspective(600px) rotateY(80deg); opacity: 0; } to { transform: none; opacity: 1; } }

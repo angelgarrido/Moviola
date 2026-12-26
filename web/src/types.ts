@@ -70,7 +70,14 @@ export interface Snapshot {
 		/** Solo en voz alta, cuando ya se ha enseñado la respuesta */
 		answer?: { title: string; saga?: string }
 	}
-	place?: { msg: string; tone: Tone; help: string; line: LineItem[] }
+	place?: {
+		msg: string
+		tone: Tone
+		help: string
+		line: LineItem[]
+		/** The gap the placing team is pointing at, so the room can see and argue before it is placed */
+		aim?: number
+	}
 	reveal?: { title: string; year: number; poster?: string; saga?: string; log: LogLine[]; last: boolean }
 	/** Efectos del último cambio; cada cliente reproduce una sola vez los que no ha visto */
 	fx?: Fx[]
@@ -92,6 +99,7 @@ export type Command =
 	| { a: 'steal' }
 	| { a: 'show' }
 	| { a: 'judge'; v: 'right' | 'wrong' | 'saga' | 'rebound' }
+	| { a: 'aim'; i: number }
 	| { a: 'slot'; i: number }
 	| { a: 'next' }
 	| { a: 'ready' }

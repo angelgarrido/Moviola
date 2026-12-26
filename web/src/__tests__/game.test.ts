@@ -220,6 +220,36 @@ describe('pista y fin de partida', () => {
 	})
 })
 
+describe('choosing a gap before placing', () => {
+	it('the placing team aims at a gap and everyone sees it, without placing yet', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'aim', i: 1 })
+		expect([s.phase, s.actor, s.place?.aim]).toEqual(['place', 0, 1])
+		expect(s.teams[0].timeline).toHaveLength(1)
+		expect(s.teams[0].score).toBe(0)
+	})
+
+	it.each([
+		['another team', 1, 0],
+		['a gap before the first', 0, -1],
+		['a gap past the end', 0, 2],
+	])('ignores an aim from %s', async (_, team, slot) => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(team, { a: 'aim', i: slot })
+		expect(s.place?.aim).toBeUndefined()
+	})
+
+	it('the aim starts empty again when the line rebounds to the next team', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'aim', i: slotFor(game, 0, false) })
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect([s.phase, s.actor, s.kind, s.place?.aim]).toEqual(['place', 1, 'lineRebound', undefined])
+	})
+})
+
 describe('huecos de la línea de tiempo', () => {
 	it('no ofrece hueco entre dos cartas del mismo año', () => {
 		const labels = lineItems([{ year: 2020, title: 'A' }, { year: 2020, title: 'B' }, { year: 2021, title: 'C' }])

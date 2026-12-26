@@ -172,6 +172,7 @@ export class Game {
 		if (s.phase === 'reveal' && cmd.a === 'next') return this.next()
 		if (s.phase === 'pass' && cmd.a === 'ready' && teamId === s.actor) return this.startTurn()
 		if (s.phase === 'loading' && cmd.a === 'ready' && s.error) return this.startTurn() // reintento tras un error
+		if (s.phase === 'place' && cmd.a === 'aim' && teamId === s.actor) return this.aim(cmd.i)
 		if (s.phase === 'place' && cmd.a === 'slot' && teamId === s.actor) return this.place(cmd.i)
 		if (s.phase !== 'guess' || !turn || !s.guess || turn.busy || s.guess.hinting) return
 
@@ -410,6 +411,13 @@ export class Game {
 			: kind === 'lineRebound' ? `Rebote de línea: si encaja en la vuestra, os la quedáis y +${POINTS.placed}.`
 			: `Colocadla en vuestra línea de tiempo por año de estreno: +${POINTS.placed} si encaja.`
 		s.place = { msg: last?.text ?? '', tone: last?.tone ?? 'info', help, line: lineItems(s.teams[teamId].timeline) }
+		this.emit()
+	}
+
+	private aim(slot: number) {
+		const place = this.snap.place!
+		if (!place.line.some((item) => 'slot' in item && item.slot === slot)) return // only gaps on offer
+		place.aim = slot
 		this.emit()
 	}
 
