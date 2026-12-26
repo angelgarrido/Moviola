@@ -10,6 +10,7 @@ Last reviewed: 2026-12-26.
 | --- | --- | --- |
 | Ticket system | GitHub Issues: <https://github.com/angelgarrido/moviola/issues> | One issue per piece of work; branches and PRs reference it (see `CLAUDE.md` → "Branches, commits and PRs"). |
 | Board | GitHub Projects: <https://github.com/users/angelgarrido/projects/2> | "Moviola" board, linked to the repo. Items without a status are unprioritized backlog. Managing it from `gh` needs the `project` scope; the stored login has it, but the `GITHUB_TOKEN` env var overrides it, so run `env -u GITHUB_TOKEN gh project …`. |
+| Roadmap | `docs/next-steps.md` | The order of the next steps and why, including work that has no issue yet. |
 | Backlog: deploy from Actions | [#3](https://github.com/angelgarrido/moviola/issues/3) | Not prioritized. Manual deploy button through AWS OIDC. |
 | Claude project | <https://claude.ai/code/project/chan_01Nutymn5RzbDbX2yEUj37az> | Claude Code project on claude.ai where the earlier sessions ran (PRs #1 and #2). |
 | Claude Code config | `CLAUDE.md`, `.claude/` | Rules, reviewer agents (`pr-`, `security-`, `adversarial-reviewer`), `/commit-push-pr` and settings (attribution off, secrets and deploys blocked). Personal overrides go in `.claude/settings.local.json`, which git ignores. |

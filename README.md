@@ -82,6 +82,8 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 
 ## Pendiente
 
+El orden de trabajo y los motivos están en [`docs/next-steps.md`](docs/next-steps.md). Lo que falta, en corto:
+
 - Nada de esto se ha desplegado todavía: `sst.config.ts`, el autorizador y la conexión MQTT del navegador están sin probar contra AWS.
 - Las pruebas de póster, reparto, eslogan y sinopsis solo se han probado con las películas inventadas del modo demostración. Falta ver con TMDB real cuántas películas tienen póster sin texto y eslogan en español.
 - Si la pantalla se recarga, la partida se pierde.
