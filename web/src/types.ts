@@ -79,7 +79,8 @@ export interface Snapshot {
 /** Efecto puntual: confeti, sello de robo, puntos que saltan… */
 export interface Fx {
 	id: number
-	kind: 'correct' | 'wrong' | 'steal' | 'rebound' | 'score' | 'end'
+	/** `correct` and `wrong` are about the movie; `placed` and `misplaced` about the timeline */
+	kind: 'correct' | 'wrong' | 'placed' | 'misplaced' | 'steal' | 'rebound' | 'score' | 'end'
 	team?: number
 	text?: string
 }

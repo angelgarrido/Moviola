@@ -220,6 +220,26 @@ describe('pista y fin de partida', () => {
 	})
 })
 
+describe('effects for the TV', () => {
+	const kinds = (snapshots: Snapshot[]) => (snapshots.at(-1)?.fx ?? []).map((fx) => fx.kind)
+
+	it('a right guess and a right placement are told apart', async () => {
+		const { game, snapshots } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		expect(kinds(snapshots)).toEqual(['correct'])
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(kinds(snapshots)).toEqual(['score', 'placed'])
+	})
+
+	it('a wrong placement is a misplacement, followed by the line rebound', async () => {
+		const { game, snapshots } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect(kinds(snapshots)).toEqual(['score', 'misplaced', 'rebound'])
+		expect(snapshots.at(-1)?.fx?.at(-1)?.team).toBe(1)
+	})
+})
+
 describe('huecos de la línea de tiempo', () => {
 	it('no ofrece hueco entre dos cartas del mismo año', () => {
 		const labels = lineItems([{ year: 2020, title: 'A' }, { year: 2020, title: 'B' }, { year: 2021, title: 'C' }])

@@ -14,7 +14,7 @@ export default defineConfig({
 			provider: 'v8',
 			// Pure logic that runs without a browser or AWS. The DOM/network glue (ui.ts, main.ts,
 			// realtime.ts, api.ts) and the Lambda handlers are checked by hand in `npm run demo`.
-			include: ['web/src/game.ts', 'web/src/categories.ts', 'web/src/names.ts', 'functions/src/token.ts', 'functions/src/topics.ts'],
+			include: ['web/src/game.ts', 'web/src/announce.ts', 'web/src/categories.ts', 'web/src/names.ts', 'functions/src/token.ts', 'functions/src/topics.ts'],
 			reporter: ['text', 'lcov'],
 			thresholds: {
 				statements: COVERAGE_FLOOR,

@@ -1,12 +1,14 @@
 // Pinta una instantánea del juego. La misma interfaz sirve para la pantalla, los mandos y
 // los espectadores: solo cambia qué controles se muestran, según a quién le toca actuar.
 import qrcode from 'qrcode-generator'
+import { type Announcement, announce } from './announce'
 import { imageUrl } from './api'
 import { CATEGORIES } from './categories'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { MOTION, confetti, replay } from './fx'
 import { type Game, MAX_TEAMS } from './game'
 import type { ChannelStatus } from './realtime'
+import { isMuted, playSound, setMuted, unlockSound } from './sound'
 import type { Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
 
 export interface UiContext {
@@ -32,7 +34,7 @@ const SKELETON = `
 			<div class="trailer" id="trailer"></div>
 			<div class="curtain left"></div><div class="curtain right"></div>
 			<div class="leader" id="leader" hidden><span id="leaderNumber"></span></div>
-			<div class="stamp" id="stamp" hidden></div>
+			<div class="burn" id="burn" hidden></div>
 		</div>
 	</section>
 	<aside class="side">
@@ -41,7 +43,9 @@ const SKELETON = `
 	</aside>
 </div>
 <section class="full" id="full" hidden></section>
-<div class="floats" id="floats"></div>`
+<div class="floats" id="floats"></div>
+<div class="flash" id="flash" hidden></div>
+<div class="announce" id="announce" role="status" hidden></div>`
 
 const KICKER: Record<string, string> = {
 	'guess:turn': 'Adivina', 'guess:rebound': 'Rebote para', 'guess:steal': 'Roba',
@@ -131,6 +135,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				${me ? `<span class="me" style="--c:${me.color}">${esc(me.name)}</span>` : ''}
 				<span>${round}Sala <b>${esc(s.room)}</b></span>
 				<span class="dot ${status}" title="${status === 'online' ? 'Conectado' : 'Sin conexión'}"></span>
+				${ctx.role === 'host' ? `<button class="ghost small" data-ui="sound" aria-pressed="${!isMuted()}">${isMuted() ? 'Activar sonido' : 'Silenciar'}</button>` : ''}
 				${ctx.role === 'host' && 'requestFullscreen' in document.documentElement ? '<button class="ghost small" data-ui="fullscreen">Pantalla completa</button>' : ''}
 			</div>`)
 	}
@@ -142,6 +147,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		$('leader').hidden = false
 		for (const n of [3, 2, 1]) {
 			$('leaderNumber').textContent = String(n)
+			if (ctx.role === 'host') playSound('tick')
 			await wait(330)
 		}
 		$('leader').hidden = true
@@ -155,6 +161,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const img = $('img')
 		const enteringGuess = s.phase === 'guess' && previous?.phase !== 'guess' && previous?.phase !== 'place'
 		if (s.phase === 'loading' || s.phase === 'pass') screen.classList.add('closed')
+		if (ctx.role === 'host' && s.phase === 'pass' && previous && previous.phase !== 'pass') playSound('clapper')
 		else if (enteringGuess && MOTION && previous) void runLeader()
 		else if (!leaderRunning) screen.classList.remove('closed')
 
@@ -356,24 +363,19 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		for (const fx of effects) {
 			const team = fx.team != null ? s.teams[fx.team] : undefined
 			const seat = fx.team != null ? root.querySelector<HTMLElement>(`[data-seat="${fx.team}"]`) : null
-			if (fx.kind === 'correct') { confetti(70, team?.color); replay(seat, 'jump') }
-			if (fx.kind === 'wrong') replay(seat, 'shake')
+			const good = fx.kind === 'correct' || fx.kind === 'placed'
+			const bad = fx.kind === 'wrong' || fx.kind === 'misplaced'
+			if (fx.kind === 'correct') confetti(70, team?.color)
+			if (good) replay(seat, 'jump')
+			if (bad) replay(seat, 'shake')
 			// La cara acompaña, con una variante distinta cada vez. El id del efecto hace de semilla,
 			// así todos los dispositivos ven la misma.
-			if (team && fx.kind === 'correct') flash(team.id, pickMood('correct', fx.id))
-			if (team && fx.kind === 'wrong') flash(team.id, pickMood('wrong', fx.id))
+			if (team && good) flash(team.id, pickMood('correct', fx.id))
+			if (team && bad) flash(team.id, pickMood('wrong', fx.id))
 			if (team && fx.kind === 'rebound') flash(team.id, pickMood('eager', fx.id))
 			if (team && fx.kind === 'score' && fx.text?.startsWith('-')) flash(team.id, pickMood('penalty', fx.id))
 			if (fx.kind === 'steal' && s.owner !== fx.team) flash(s.owner, pickMood('robbed', fx.id))
 			if (fx.kind === 'end') confetti(180)
-			if (fx.kind === 'steal' || fx.kind === 'rebound') {
-				const stamp = $('stamp')
-				stamp.textContent = fx.text ?? ''
-				stamp.style.setProperty('--c', team?.color ?? 'var(--amber)')
-				stamp.hidden = false
-				replay(stamp, 'slam')
-				setTimeout(() => { stamp.hidden = true }, 1900)
-			}
 			if (fx.kind === 'score' && seat && fx.text) {
 				replay(seat.querySelector('.score'), 'bump')
 				if (!MOTION) continue
@@ -389,7 +391,53 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		}
 	}
 
+	// ── Announcer card ──────────────────────────────────────────────────────────
+
+	const CARD_MS = 2000
+	let cardTimer = 0
+
+	/** One big card for what just happened, so the whole room can follow from across the room */
+	function showAnnouncement(s: Snapshot, card: Announcement) {
+		const team = card.team != null ? s.teams[card.team] : undefined
+		const winner = card.kind === 'end' ? [...s.teams].sort((a, b) => b.score - a.score || b.timeline.length - a.timeline.length)[0] : undefined
+		const face = team ?? winner
+		const moodSet = card.tone === 'good' ? 'correct' : card.tone === 'bad' ? 'wrong' : card.kind === 'steal' ? 'stealing' : 'eager'
+		const color = face?.color ?? 'var(--amber)'
+		const box = $('announce')
+		box.innerHTML = `<div class="card-in ${card.tone} act-${card.kind}" style="--c:${color}">
+			${face ? `<div class="hero">${chr(face, pickMood(moodSet, card.id))}</div>` : ''}
+			<strong>${esc(card.headline)}</strong>
+			${card.detail ? `<span>${esc(card.detail)}</span>` : ''}
+		</div>`
+		box.hidden = false
+		replay(box.firstElementChild, 'pop')
+		clearTimeout(cardTimer)
+		// A timer rather than animationend: with reduced motion there is no animation to end
+		cardTimer = window.setTimeout(() => { box.hidden = true }, CARD_MS)
+
+		if (MOTION && card.big) {
+			const wash = $('flash')
+			wash.style.setProperty('--c', color)
+			wash.hidden = false
+			replay(wash, 'wash')
+			setTimeout(() => { wash.hidden = true }, 700)
+		}
+		if (MOTION && card.kind === 'wrong') {
+			const burn = $('burn')
+			burn.hidden = false
+			replay(burn, 'burning')
+			setTimeout(() => { burn.hidden = true }, 1500)
+		}
+		if (ctx.role === 'host') playSound(card.kind, card.id)
+	}
+
 	// ── Entrada del usuario ─────────────────────────────────────────────────────
+
+	if (ctx.role === 'host') {
+		// Sound needs a user gesture first; the tap on «Empezar» (or any other) unlocks it
+		root.addEventListener('pointerdown', unlockSound)
+		root.addEventListener('keydown', unlockSound)
+	}
 
 	root.addEventListener('click', (event) => {
 		const button = (event.target as HTMLElement).closest<HTMLElement>('button')
@@ -404,6 +452,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			return ctx.act(team, cmd)
 		}
 		const host = ctx.host
+		if (data.ui === 'sound') {
+			setMuted(!isMuted())
+			return renderMarquee(snap)
+		}
 		if (data.ui === 'fullscreen') {
 			const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 			return void done.catch(() => {})
@@ -499,7 +551,11 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const fresh = (s.fx ?? []).filter((fx) => fx.id > lastFx)
 			if (fresh.length) {
 				lastFx = Math.max(...fresh.map((fx) => fx.id))
-				if (previous) playFx(s, fresh) // al entrar a mitad de partida no se reproducen efectos viejos
+				if (previous) { // al entrar a mitad de partida no se reproducen efectos viejos
+					playFx(s, fresh)
+					const card = announce(s, fresh)
+					if (card) showAnnouncement(s, card)
+				}
 			}
 		},
 		setStatus(next: ChannelStatus) {

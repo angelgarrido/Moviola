@@ -237,10 +237,12 @@ Están dibujados por código en `web/src/characters.ts`.
 3. **Un protagonista cada vez.** El confeti, el sello y el salto del personaje no compiten: celebran lo mismo.
 4. **Rápido.** Entre 0,3 y 0,9 segundos. Solo el telón (1 s) y la cuenta atrás (1 s) se toman su tiempo, porque crean expectación.
 5. **Respeto.** Con "reducir movimiento" activado no hay animaciones y el juego se entiende igual.
+6. **El cartel cuenta la jugada.** Cada momento clave (acierto, fallo, robo, rebote, carta bien o mal colocada, final) sale en un cartel grande con el personaje del equipo, un titular y los puntos, legible a tres metros. Varios titulares por momento («¡Fallo!», «¡Corten!», «¡Frío, frío!»…), para que no se repita. Nunca tapa los botones.
+7. **Destellos con medida.** Solo el robo, el acierto y el final bañan la pantalla del color del equipo: un único barrido de medio segundo, nunca un parpadeo. El fallo quema el fotograma como celuloide recalentado. Sobre el color del equipo, el personaje lleva un contorno oscuro para no perderse.
 
 ## 11. Sonido
 
-Pendiente. Cuando llegue: claqueta al cambiar de turno, proyector en la cuenta atrás, un golpe seco para los sellos y una fanfarria corta al final. Siempre con un botón para silenciar a la vista.
+Solo suena la pantalla, nunca los móviles. Los sonidos se generan en el navegador (sin archivos) y cada momento tiene varias versiones para no cansar: el fallo puede ser un zumbador, un trombón triste, un «bonk» o un silbato que cae. Claqueta al cambiar de turno, tictac de proyector en la cuenta atrás, un golpe seco para el robo y una fanfarria corta al final. El botón «Silenciar» está siempre a la vista en la pantalla, y el sonido se activa con el primer toque («Empezar»).
 
 ## 12. Accesibilidad
 
@@ -257,4 +259,4 @@ Asumidas para avanzar y fáciles de cambiar:
 2. **Tratamiento:** se habla de vosotros, pensando en España. Para otros países habría que revisarlo.
 3. **Sin emojis** en la interfaz, ahora que los personajes son propios.
 4. **Eslogan.** Propuesta: "Adivina, coloca y roba". Alternativa: "La noche de cine se juega".
-5. **Sonido y música**, sin definir.
+5. **Música**, sin definir. El sonido ya está definido (apartado 11).

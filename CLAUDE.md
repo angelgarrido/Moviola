@@ -88,7 +88,7 @@ Without an issue, leave out the number (`fix/steal-after-rebound`). Branch names
 - **Edge cases as parameterised cases** (`it.each`) under one `describe`, not one test per input value.
 - **Test names describe the behaviour, in English** (`'a failed steal costs 2 and returns the turn to its owner'`). Existing Spanish names stay until those tests are touched.
 - **Never weaken, skip or delete a test to make a change pass.** If a test is wrong, say so and fix it as part of the change.
-- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (currently 75%; measured 2026-12-26 at 78.7% branches and 88.7% lines). It covers the pure logic: `game.ts`, `categories.ts`, `names.ts`, `token.ts` and `topics.ts`. CI fails below it.
+- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (currently 75%; measured 2026-12-26 at 78.7% branches and 88.7% lines). It covers the pure logic: `game.ts`, `announce.ts`, `categories.ts`, `names.ts`, `token.ts` and `topics.ts`. CI fails below it.
   - Raise the floor when coverage grows. Never lower it to get a change through.
   - New pure logic goes into `coverage.include`.
 
