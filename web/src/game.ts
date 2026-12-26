@@ -14,7 +14,7 @@ const TRIES_PER_TURN = 2
 const REFILLS_PER_DRAW = 5
 const HINT_FRAME_MS = 1000
 /** The timed poster reveals itself over this long; its value drops a point every third of it */
-const POSTER_MS = 15000
+export const POSTER_MS = 15000
 const POSTER_STEP_MS = POSTER_MS / 3
 /** The screens open the curtain and count 3-2-1 first: the clock waits for them */
 export const POSTER_LEAD_MS = 2000

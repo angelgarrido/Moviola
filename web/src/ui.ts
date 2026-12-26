@@ -9,10 +9,10 @@ import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { CLUE_KINDS } from './clues'
 import { CREDITS, type Credit, SOUND_CREDITS, SPECIAL_THANKS } from './credits'
 import { MOTION, confetti, replay } from './fx'
-import { type Game, MAX_TEAMS, POINTS } from './game'
+import { type Game, MAX_TEAMS, POINTS, POSTER_MS } from './game'
 import type { ChannelStatus } from './realtime'
 import { isMuted, playSound, setMuted, unlockSound } from './sound'
-import { beat } from './tempo'
+import { REVEAL_DONE, beat, mosaicCells, revealShare } from './tempo'
 import type { Clue, ClueKind, Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
 
 export interface UiContext {
@@ -167,6 +167,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (snap && snap.phase !== 'loading' && snap.phase !== 'pass') $('screen').classList.remove('closed')
 	}
 
+	const POSTER_SECONDS = POSTER_MS / 1000
+	/** How long one cover takes to lift; the same as `tileOff` in style.css */
+	const TILE_LIFT_SECONDS = 0.5
+
 	/** Covers that lift one by one, in an order every screen agrees on because it comes from the poster's path */
 	function tilesHtml(path: string) {
 		const COUNT = 35
@@ -177,8 +181,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const j = seed % (i + 1)
 			;[order[i], order[j]] = [order[j], order[i]]
 		}
-		// The last tile lifts just before time is up, so the poster is whole only at the very end
-		return `<div class="tiles">${order.map((rank) => `<i style="--d:${((rank / COUNT) * 14).toFixed(2)}s"></i>`).join('')}</div>`
+		// The last tile lifts when the reveal is done (see REVEAL_DONE), half a second before it has gone
+		const spread = POSTER_SECONDS * REVEAL_DONE - TILE_LIFT_SECONDS
+		return `<div class="tiles">${order.map((rank) => `<i style="--d:${((rank / (COUNT - 1)) * spread).toFixed(2)}s"></i>`).join('')}</div>`
 	}
 
 	function clueHtml(clue: Clue) {
@@ -278,11 +283,12 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const unveil = snap?.unveil
 			if (run !== pixelsRun || !unveil || !canvas.isConnected) return
 			const progress = Math.min(1, unveilClock.now() / unveil.total)
-			canvas.hidden = progress >= 1 // time is up: the poster itself, whole
-			canvas.parentElement?.classList.toggle('done', progress >= 1)
+			const whole = revealShare(progress) >= 1 // a little before time is up: the poster itself
+			canvas.hidden = whole
+			canvas.parentElement?.classList.toggle('done', whole)
 			const width = (canvas.width = canvas.clientWidth || 200)
 			const height = (canvas.height = canvas.clientHeight || 300)
-			const cells = Math.round(4 + progress * progress * 60) // a few big pixels first, then finer and finer
+			const cells = mosaicCells(progress) // a few big blocks first, twice as fine at each equal step
 			const g = canvas.getContext('2d')
 			if (g && img.complete && img.naturalWidth) {
 				g.imageSmoothingEnabled = false
