@@ -62,7 +62,7 @@ DNS: Route 53, SST's default for `domain`. **To confirm:** that the `agp.cat` ho
 | Name | Used by | Stored in |
 | --- | --- | --- |
 | `SecretTmdbToken` | `Api` (TMDB proxy, `Authorization: Bearer`) | SST secret per stage, loaded from `.secrets.<stage>` |
-| `SecretTmdbApiKey` | Nothing in the app; kept as a fallback for manual tests | `.secrets.<stage>` only (not declared in `sst.config.ts`) |
+| `SecretTmdbApiKey` | Nothing in the app (TMDB issues it together with the token); kept as a fallback for manual tests | `.secrets.<stage>` only (not declared in `sst.config.ts`) |
 | `SecretRoomTokenKey` | `Api`, `Realtime` authorizer (signs and checks room tokens) | SST secret per stage, loaded from `.secrets.<stage>` |
 
 - **Local files:** `.secrets` (personal stage), `.secrets.dev` and `.secrets.prod`. Git ignores them; `.secrets.template` lists the keys.
