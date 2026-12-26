@@ -1,20 +1,32 @@
 {
-  "name": "moviola",
-  "private": true,
-  "type": "module",
-  "workspaces": ["web", "functions"],
-  "scripts": {
-    "dev": "sst dev",
-    "deploy": "sst deploy",
-    "demo": "npm run dev -w web",
-    "build": "npm run build -w web",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit -p web && tsc --noEmit -p functions"
-  },
-  "devDependencies": {
-    "sst": "4.17.1",
-    "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
-  },
-  "engines": { "node": ">=22" }
+	"name": "moviola",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"web",
+		"functions"
+	],
+	"scripts": {
+		"sso": "aws sso login --sso-session=neurobrew",
+		"dev": "SST_TELEMETRY_DISABLED=1 npx sst dev",
+		"demo": "npm run dev -w web",
+		"build": "npm run build -w web",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit -p web && tsc --noEmit -p functions",
+		"secrets:load": "npx sst secret load .secrets",
+		"secrets:load-dev": "npx sst secret load .secrets.dev --stage dev",
+		"secrets:load-prod": "npx sst secret load .secrets.prod --stage prod",
+		"deploy": "npx sst secret load .secrets && SST_TELEMETRY_DISABLED=1 npx sst deploy",
+		"deploy:dev": "npx sst secret load .secrets.dev --stage dev && SST_TELEMETRY_DISABLED=1 npx sst deploy --stage dev",
+		"deploy:prod": "npx sst secret load .secrets.prod --stage prod && SST_TELEMETRY_DISABLED=1 npx sst deploy --stage prod",
+		"remove": "SST_TELEMETRY_DISABLED=1 npx sst remove"
+	},
+	"devDependencies": {
+		"sst": "4.17.1",
+		"typescript": "^5.6.0",
+		"vitest": "^2.1.0"
+	},
+	"engines": {
+		"node": ">=22"
+	}
 }

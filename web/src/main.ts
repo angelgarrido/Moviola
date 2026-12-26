@@ -2,6 +2,7 @@
 // el motor) o mando/espectador (se une a una sala y solo pinta lo que publica la pantalla).
 import './style.css'
 import { DEMO, type Session, createRoom, joinRoom, makeTmdb } from './api'
+import { characterSvg } from './characters'
 import { Game } from './game'
 import { type Channel, openChannel } from './realtime'
 import type { Options, PadMessage, Snapshot } from './types'
@@ -22,14 +23,14 @@ function withParams(extra: Record<string, string>) {
 }
 
 function showMessage(title: string, text: string, action?: { label: string; href: string }) {
-	app.innerHTML = `<div class="home"><h1>Moviola</h1><div class="panel"><h2>${esc(title)}</h2><p>${esc(text)}</p>${action ? `<a href="${action.href}"><button class="primary wide">${esc(action.label)}</button></a>` : ''}</div></div>`
+	app.innerHTML = `<div class="home"><h1><img src="/logo.svg" alt="Moviola"></h1><div class="panel"><h2>${esc(title)}</h2><p>${esc(text)}</p>${action ? `<a href="${action.href}"><button class="primary wide">${esc(action.label)}</button></a>` : ''}</div></div>`
 }
 
 // ── Inicio ──────────────────────────────────────────────────────────────────
 
 function home() {
 	app.innerHTML = `<div class="home">
-		<h1>Moviola</h1>
+		<h1><img src="/logo.svg" alt="Moviola"></h1>
 		<p class="muted">Adivina la película por un fotograma, colócala en tu línea de tiempo y roba cuando puedas.</p>
 		<div class="panel">
 			<h2>Crear partida</h2>
@@ -158,8 +159,8 @@ async function join(room: string) {
 	}
 
 	function showPicker(snapshot: Snapshot) {
-		app.innerHTML = `<div class="home"><h1>Moviola</h1><div class="panel"><h2>Sala ${esc(room)}</h2><p>¿Con qué equipo jugáis?</p>
-			<div class="teams-pick">${snapshot.teams.map((t) => `<button class="team-pick" data-team="${t.id}" style="--c:${t.color}"><span class="token" style="--c:${t.color}">${t.avatar}</span>${esc(t.name)}</button>`).join('')}
+		app.innerHTML = `<div class="home"><h1><img src="/logo.svg" alt="Moviola"></h1><div class="panel"><h2>Sala ${esc(room)}</h2><p>¿Con qué equipo jugáis?</p>
+			<div class="teams-pick">${snapshot.teams.map((t) => `<button class="team-pick" data-team="${t.id}" style="--c:${t.color}"><span class="token">${characterSvg(t.avatar, t.color, 'happy')}</span>${esc(t.name)}</button>`).join('')}
 			<button data-team="viewer">Solo mirar (espectador)</button></div></div></div>`
 	}
 

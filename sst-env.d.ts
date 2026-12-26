@@ -3,8 +3,8 @@ import 'sst'
 declare module 'sst' {
 	export interface Resource {
 		App: { name: string; stage: string }
-		TmdbKey: { type: 'sst.sst.Secret'; value: string }
-		TokenSecret: { type: 'sst.sst.Secret'; value: string }
+		SecretTmdbApiKey: { type: 'sst.sst.Secret'; value: string }
+		SecretRoomTokenKey: { type: 'sst.sst.Secret'; value: string }
 	}
 }
 export {}
