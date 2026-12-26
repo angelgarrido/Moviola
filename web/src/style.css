@@ -291,6 +291,12 @@ button.slot.aimed { background: color-mix(in srgb, var(--c) 40%, transparent); b
 .home { max-width: 520px; }
 .home h1 img { height: 72px; max-width: 100%; display: block; }
 .lobby { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+/* Lobby in two steps, and the team name on a controller */
+/* The settings get the whole width so they fit a TV without scrolling */
+.lobby.one-step { grid-template-columns: minmax(0, 1fr); }
+.lobby-step { font-family: var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); font-size: 15px; }
+.team-name { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; font-weight: 500; }
+.team-name input { font-size: 18px; border-color: var(--c); }
 .join { align-items: center; text-align: center; }
 .qr { background: #fff; border-radius: 14px; padding: 8px; width: min(260px, 70%); }
 .qr svg { display: block; width: 100%; height: auto; }

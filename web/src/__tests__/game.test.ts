@@ -1212,3 +1212,52 @@ describe('movie variety', () => {
 		expect(snapshots).toHaveLength(before + 1)
 	})
 })
+
+describe('renaming a team from its controller', () => {
+	const lobbyGame = () => {
+		const snapshots: Snapshot[] = []
+		const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(7), played: new Set(), onChange: (s) => snapshots.push(s) }, 'TEST1')
+		return { game, snapshots, s: game.snap }
+	}
+
+	it('a controller renames its own team in the lobby, and only its own', () => {
+		const { game, s, snapshots } = lobbyGame()
+		const other = s.teams[0].name
+		const published = snapshots.length
+		void game.command(1, { a: 'rename', name: 'Los del Sofá' })
+		expect(s.teams[1].name).toBe('Los del Sofá')
+		expect(s.teams[0].name).toBe(other)
+		expect(snapshots.length).toBe(published + 1)
+	})
+
+	it.each([
+		['  Butaca Rota  ', 'Butaca Rota'],
+		['x'.repeat(40), 'x'.repeat(28)],
+	])('tidies the name «%s»', (typed, kept) => {
+		const { game, s } = lobbyGame()
+		void game.command(0, { a: 'rename', name: typed })
+		expect(s.teams[0].name).toBe(kept)
+	})
+
+	it.each([[''], ['   '], [undefined], [42]])('ignores a name that is not text (%j)', (name) => {
+		const { game, s } = lobbyGame()
+		const before = s.teams[0].name
+		void game.command(0, { a: 'rename', name: name as unknown as string })
+		expect(s.teams[0].name).toBe(before)
+	})
+
+	it('ignores a team that does not exist', () => {
+		const { game, s } = lobbyGame()
+		const names = s.teams.map((team) => team.name)
+		void game.command(5, { a: 'rename', name: 'Fantasmas' })
+		expect(s.teams.map((team) => team.name)).toEqual(names)
+	})
+
+	it('does not rename once the game has started', async () => {
+		const { game, s } = await newGame()
+		const before = s.teams[0].name
+		await game.command(0, { a: 'rename', name: 'Tramposos' })
+		expect(s.teams[0].name).toBe(before)
+		expect(s.phase).toBe('guess')
+	})
+})
