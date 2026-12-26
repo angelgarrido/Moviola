@@ -4,10 +4,11 @@ import qrcode from 'qrcode-generator'
 import { imageUrl } from './api'
 import { CATEGORIES } from './categories'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
+import { CLUE_KINDS } from './clues'
 import { MOTION, confetti, replay } from './fx'
 import { type Game, MAX_TEAMS } from './game'
 import type { ChannelStatus } from './realtime'
-import type { Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
+import type { Clue, ClueKind, Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
 
 export interface UiContext {
 	role: Role
@@ -29,6 +30,7 @@ const SKELETON = `
 	<section class="stage">
 		<div class="screen closed" id="screen">
 			<div class="img" id="img"></div>
+			<div class="clue" id="clue" hidden></div>
 			<div class="trailer" id="trailer"></div>
 			<div class="curtain left"></div><div class="curtain right"></div>
 			<div class="leader" id="leader" hidden><span id="leaderNumber"></span></div>
@@ -150,6 +152,20 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (snap && snap.phase !== 'loading' && snap.phase !== 'pass') $('screen').classList.remove('closed')
 	}
 
+	function clueHtml(clue: Clue) {
+		const kicker = `<p class="clue-kind">${esc(CLUE_KINDS.find((kind) => kind.id === clue.kind)?.name ?? '')}</p>`
+		if (clue.kind === 'poster') {
+			return `${kicker}<div class="clue-poster blur-${clue.blur}"><img alt="" src="${esc(imageUrl(clue.path, 'w780'))}"></div>`
+		}
+		if (clue.kind === 'cast') {
+			const person = (p: { name: string; photo?: string }) =>
+				`<li>${p.photo ? `<img alt="" src="${esc(imageUrl(p.photo, 'w185'))}">` : '<span class="no-photo"></span>'}<b>${esc(p.name)}</b></li>`
+			return `${kicker}<ul class="clue-cast">${clue.people.map(person).join('')}</ul>`
+		}
+		const extra = clue.extra.length ? `<p class="clue-extra">${clue.extra.map((line) => `<span>${esc(line)}</span>`).join('')}</p>` : ''
+		return `${kicker}<p class="clue-text clue-${clue.kind}">${esc(clue.text)}</p>${extra}`
+	}
+
 	function renderStage(s: Snapshot, previous: Snapshot | null) {
 		const screen = $('screen')
 		const img = $('img')
@@ -166,6 +182,15 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			replay(img, 'in')
 		}
 		if (!s.frame) { img.style.backgroundImage = 'none'; lastFrame = 0 }
+
+		const clue = $('clue')
+		const clueMarkup = s.clue ? clueHtml(s.clue) : ''
+		// Repainting only on change keeps the poster from flickering on every heartbeat
+		if (clue.dataset.html !== clueMarkup) {
+			clue.dataset.html = clueMarkup
+			clue.innerHTML = clueMarkup
+		}
+		clue.hidden = !s.clue
 
 		const key = s.trailer ? `${s.trailer.key}:${s.trailer.start}` : ''
 		if (key !== trailerKey) {
@@ -228,7 +253,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				${first && s.opts.rebound && s.teams.length > 1 ? actButton(t, 'judge', `La acierta ${esc(next.name)}`, 'ghost', 'data-v="rebound"') : ''}
 				${actButton(t, 'judge', 'Falló', 'ghost', 'data-v="wrong"')}</div>`
 		}
-		const helps = `${g.canOpen ? actButton(t, 'open', 'Abrir plano') : ''}${g.canHint ? actButton(t, 'hint', '¡A la moviola!') : ''}${g.answer ? '' : actButton(t, 'giveup', s.kind === 'turn' ? 'No lo sé' : 'Paso', 'ghost', busy)}`
+		const helps = `${g.canOpen ? actButton(t, 'open', s.clue ? 'Más pista' : 'Abrir plano') : ''}${g.canHint ? actButton(t, 'hint', s.clue ? 'Última pista' : '¡A la moviola!') : ''}${g.answer ? '' : actButton(t, 'giveup', s.kind === 'turn' ? 'No lo sé' : 'Paso', 'ghost', busy)}`
 		return `${body}<p class="msg" id="msg"></p><div class="row">${helps}</div>${steals ? `<div class="steals">${steals}</div>` : ''}`
 	}
 
@@ -282,6 +307,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const toggle = (key: keyof Options, label: string) => `<label class="check"><input type="checkbox" data-opt="${key}"${o[key] ? ' checked' : ''}> ${label}</label>`
 		return `<p class="muted">Categorías (se mezclan las que elijas)</p>
 			<div class="picks">${CATEGORIES.map((c, i) => `<button class="pick" data-ui="cat" data-i="${i}" aria-pressed="${o.cats.includes(i)}">${esc(c.name)}</button>`).join('')}</div>
+			<p class="muted">Pruebas (en cada turno sale una al azar)</p>
+			<div class="picks">${CLUE_KINDS.map((kind) => `<button class="pick" data-ui="clue" data-kind="${kind.id}" aria-pressed="${(o.clues ?? []).includes(kind.id)}">${esc(kind.name)}</button>`).join('')}</div>
 			<div class="row">
 				${select('rounds', 'Rondas por equipo', [[5, '5'], [8, '8'], [12, '12']])}
 				${select('zoom', 'Dificultad', [[false, 'Fotograma completo'], [true, 'Recorte ampliado']])}
@@ -419,6 +446,13 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const index = Number(data.i)
 			const cats = snap.opts.cats.includes(index) ? snap.opts.cats.filter((c) => c !== index) : [...snap.opts.cats, index]
 			host.setOptions({ cats })
+		}
+		if (data.ui === 'clue') {
+			const kind = data.kind as ClueKind
+			const current = snap.opts.clues ?? []
+			const clues = current.includes(kind) ? current.filter((k) => k !== kind) : [...current, kind]
+			// At least one kind stays on: a game needs something to guess from
+			if (clues.length) host.setOptions({ clues })
 		}
 	})
 

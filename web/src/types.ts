@@ -6,6 +6,15 @@ export type Phase = 'lobby' | 'loading' | 'guess' | 'place' | 'reveal' | 'pass' 
 export type ActorKind = 'turn' | 'rebound' | 'steal' | 'stealLine' | 'lineRebound'
 export type Tone = 'good' | 'bad' | 'info'
 
+/** How the film is shown for guessing: the classic frame or one of the quiz clues */
+export type ClueKind = 'frame' | 'poster' | 'cast' | 'tagline' | 'synopsis'
+
+/** A quiz clue as everyone sees it. It never carries the title or the year. */
+export type Clue =
+	| { kind: 'poster'; path: string; /** 2 is the blurriest, 0 almost clear */ blur: number }
+	| { kind: 'cast'; people: { name: string; photo?: string }[] }
+	| { kind: 'tagline' | 'synopsis'; text: string; extra: string[] }
+
 export interface Card {
 	year: number
 	title: string
@@ -26,6 +35,8 @@ export interface Team {
 
 export interface Options {
 	cats: number[]
+	/** Clue kinds in play; each turn uses one of them at random */
+	clues: ClueKind[]
 	rounds: number
 	zoom: boolean
 	aloud: boolean
@@ -59,6 +70,8 @@ export interface Snapshot {
 	kind: ActorKind
 	error?: string
 	frame?: { path: string; zoomed: boolean; pos: string; n: number }
+	/** Shown instead of the frame on a quiz turn */
+	clue?: Clue
 	trailer?: { key: string; start: number }
 	guess?: {
 		msg: string

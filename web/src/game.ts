@@ -2,8 +2,9 @@
 // los mandos), cambia el estado y avisa con una instantánea que todos los dispositivos pintan.
 // No toca el DOM ni la red directamente: todo entra por `Deps`, así se puede probar entero.
 import { CATEGORIES } from './categories'
+import { CLUE_KINDS, buildClue } from './clues'
 import { AVATARS, TEAM_COLORS, freshAvatar, funnyName } from './names'
-import type { ActorKind, Card, Command, Fx, LineItem, LogLine, Options, Snapshot, Team, Tmdb, Tone } from './types'
+import type { ActorKind, Card, Clue, Command, Fx, LineItem, LogLine, Options, Snapshot, Team, Tmdb, Tone } from './types'
 
 export const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, rebound: 2, placed: 2, stealPenalty: -2 }
 export const MAX_TEAMS = 6
@@ -29,6 +30,8 @@ interface Movie extends Card {
 /** Lo que la pantalla sabe del turno y nadie más debe ver hasta el final */
 interface Turn {
 	movie: Movie
+	/** The three levels of this turn's quiz clue; null on a frame turn */
+	clue: Clue[] | null
 	main: string
 	extra: string[]
 	pos: string
@@ -54,7 +57,7 @@ export const norm = (text: string | undefined) =>
 
 export const defaultOptions = (): Options => ({
 	// En voz alta por defecto: es un juego de grupo, no de teclear cada uno en su móvil
-	cats: [0], rounds: 8, zoom: false, aloud: true, trailer: false,
+	cats: [0], clues: CLUE_KINDS.map((kind) => kind.id), rounds: 8, zoom: false, aloud: true, trailer: false,
 	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2,
 })
 
@@ -158,7 +161,7 @@ export class Game {
 
 	backToLobby() {
 		this.current = null
-		Object.assign(this.snap, { phase: 'lobby', frame: undefined, guess: undefined, place: undefined, reveal: undefined, trailer: undefined, error: undefined })
+		Object.assign(this.snap, { phase: 'lobby', frame: undefined, clue: undefined, guess: undefined, place: undefined, reveal: undefined, trailer: undefined, error: undefined })
 		this.emit()
 	}
 
@@ -200,19 +203,20 @@ export class Game {
 	private async startTurn() {
 		const s = this.snap
 		this.current = null
-		Object.assign(s, { phase: 'loading', owner: s.turn % s.teams.length, kind: 'turn', frame: undefined, guess: undefined, place: undefined, reveal: undefined, trailer: undefined, error: undefined })
+		Object.assign(s, { phase: 'loading', owner: s.turn % s.teams.length, kind: 'turn', frame: undefined, clue: undefined, guess: undefined, place: undefined, reveal: undefined, trailer: undefined, error: undefined })
 		s.actor = s.owner
 		this.emit()
 		try {
 			const movie = await this.draw()
-			const { main, extra } = await this.loadFrames(movie)
+			const { main, extra, detail } = await this.loadFrames(movie)
+			const clue = this.pickClue(detail, movie)
 			const r = this.deps.random
-			this.current = { movie, main, extra, pos: `${15 + r() * 70}% ${15 + r() * 70}%`, tries: 0, hintUsed: false, opened: false, sagaHit: false, ownerPoints: 0, busy: false, log: [] }
+			this.current = { movie, clue, main, extra, pos: `${15 + r() * 70}% ${15 + r() * 70}%`, tries: 0, hintUsed: false, opened: false, sagaHit: false, ownerPoints: 0, busy: false, log: [] }
 		} catch (error) {
 			return this.fail(messageOf(error))
 		}
 		s.phase = 'guess'
-		this.showMainFrame()
+		this.showClue()
 		this.setGuess('', TRIES_PER_TURN)
 		this.emit()
 	}
@@ -327,9 +331,10 @@ export class Game {
 	// ── Ayudas ──────────────────────────────────────────────────────────────────
 
 	private openFrame() {
-		this.current!.opened = true
-		this.showMainFrame()
-		this.setGuess(`Plano abierto: acertar ahora vale ${POINTS.opened}.`, this.snap.guess!.triesLeft)
+		const turn = this.current!
+		turn.opened = true
+		this.showClue()
+		this.setGuess(`${turn.clue ? 'Más pista' : 'Plano abierto'}: acertar ahora vale ${POINTS.opened}.`, this.snap.guess!.triesLeft)
 		this.emit()
 	}
 
@@ -338,6 +343,12 @@ export class Game {
 		const s = this.snap
 		const turn = this.current!
 		turn.hintUsed = true
+		if (turn.clue) {
+			// A quiz clue has no moviola to play: its easiest level simply appears
+			this.showClue()
+			this.setGuess(`Última pista: acertar ahora vale ${POINTS.hinted}.`, s.guess!.triesLeft)
+			return this.emit()
+		}
 		this.setGuess(`Moviola en marcha… acertar ahora vale ${POINTS.hinted}.`, s.guess!.triesLeft, true)
 		this.emit()
 
@@ -450,6 +461,7 @@ export class Game {
 		s.place = undefined
 		s.actor = s.owner
 		s.kind = 'turn'
+		s.clue = undefined
 		s.frame = { path: main, zoomed: false, pos, n: ++this.frameId }
 		s.reveal = { title: movie.title, year: movie.year, poster: movie.poster, saga: movie.saga?.name, log, last: s.turn + 1 >= s.opts.rounds * s.teams.length }
 		this.emit()
@@ -459,13 +471,13 @@ export class Game {
 		const s = this.snap
 		s.turn++
 		if (s.turn >= s.opts.rounds * s.teams.length) {
-			Object.assign(s, { phase: 'end', frame: undefined, reveal: undefined })
+			Object.assign(s, { phase: 'end', frame: undefined, clue: undefined, reveal: undefined })
 			this.current = null
 			this.fx('end')
 			return this.emit()
 		}
 		if (s.teams.length < 2) return this.startTurn()
-		Object.assign(s, { phase: 'pass', owner: s.turn % s.teams.length, kind: 'turn', frame: undefined, reveal: undefined })
+		Object.assign(s, { phase: 'pass', owner: s.turn % s.teams.length, kind: 'turn', frame: undefined, clue: undefined, reveal: undefined })
 		s.actor = s.owner
 		this.current = null
 		this.emit()
@@ -508,8 +520,10 @@ export class Game {
 	/** Ficha (para la saga) e imágenes en una llamada. Solo fotogramas sin texto. */
 	private async loadFrames(movie: Movie) {
 		let paths: string[] = []
+		let detail: any
 		try {
-			const detail = await this.deps.tmdb(`/movie/${movie.id}`, { language: 'es-ES', append_to_response: 'images', include_image_language: 'null' })
+			// The credits come along for the quiz clues, in the same call
+			detail = await this.deps.tmdb(`/movie/${movie.id}`, { language: 'es-ES', append_to_response: 'images,credits', include_image_language: 'null' })
 			paths = (detail.images?.backdrops ?? []).filter((b: any) => !b.iso_639_1).map((b: any) => b.file_path)
 			const collection = detail.belongs_to_collection
 			movie.saga = collection ? { id: collection.id, name: collection.name } : null
@@ -521,7 +535,20 @@ export class Game {
 		if (alternatives.length >= 2) paths = alternatives
 		if (!paths.length) paths = [movie.backdrop]
 		shuffle(paths, this.deps.random)
-		return { main: paths[0], extra: paths.slice(1, 6) }
+		return { main: paths[0], extra: paths.slice(1, 6), detail }
+	}
+
+	/** One of the chosen clue kinds that this film has material for; null means the frame */
+	private pickClue(detail: unknown, movie: Movie): Clue[] | null {
+		const chosen = this.snap.opts.clues?.length ? this.snap.opts.clues : ['frame' as const]
+		const options: (Clue[] | null)[] = []
+		for (const kind of chosen) {
+			const clue = kind === 'frame' ? null : buildClue(kind, detail, movie)
+			if (kind === 'frame' || clue) options.push(clue)
+		}
+		// With nothing to choose from there is no draw, so a frames-only game uses no extra randomness
+		if (options.length < 2) return options[0] ?? null
+		return options[Math.floor(this.deps.random() * options.length)]
 	}
 
 	// ── Utilidades de estado ────────────────────────────────────────────────────
@@ -533,6 +560,13 @@ export class Game {
 	private setActor(teamId: number, kind: ActorKind) {
 		this.snap.actor = teamId
 		this.snap.kind = kind
+	}
+
+	/** Puts this turn's clue on screen at the level the helps used so far allow */
+	private showClue() {
+		const turn = this.current!
+		if (!turn.clue) return this.showMainFrame()
+		this.snap.clue = turn.clue[turn.hintUsed ? 2 : turn.opened ? 1 : 0]
 	}
 
 	private showMainFrame() {
@@ -551,8 +585,8 @@ export class Game {
 		const turn = this.current!
 		const g = s.guess!
 		const ownersMove = s.kind === 'turn' && !g.hinting && !g.answer
-		g.canHint = ownersMove && !turn.hintUsed && (s.opts.trailer || turn.extra.length > 0 || s.opts.zoom)
-		g.canOpen = ownersMove && s.opts.zoom && !turn.opened && !turn.hintUsed
+		g.canHint = ownersMove && !turn.hintUsed && (!!turn.clue || s.opts.trailer || turn.extra.length > 0 || s.opts.zoom)
+		g.canOpen = ownersMove && (!!turn.clue || s.opts.zoom) && !turn.opened && !turn.hintUsed
 		g.stealable = ownersMove && s.opts.steal && s.teams.length > 1
 	}
 
