@@ -422,6 +422,10 @@ function manualClock() {
 			now = target
 			await flush()
 		},
+		/** Time passes but no timer has fired yet, as when the event loop is late */
+		jump(ms: number) {
+			now += ms
+		},
 	}
 }
 
@@ -510,6 +514,52 @@ describe('timed hidden poster', () => {
 		expect([s.kind, s.actor, s.timer?.running, s.timer?.elapsed]).toEqual(['turn', 0, true, 2000])
 		await clock.advance(3000)
 		expect(s.guess?.worth).toBe(2)
+	})
+
+	it('a stop just past a step, before the late tick, scores the lower value', async () => {
+		const { game, s, clock } = await timed({ aloud: true, steal: false })
+		await clock.advance(4990)
+		clock.jump(13) // 5.003 s, and the 5-second tick hasn't run yet
+		await game.command(0, { a: 'know' })
+		expect([s.timer?.elapsed, s.guess?.worth]).toEqual([5003, 2])
+	})
+
+	it('a steal that fails during the countdown leaves the clock to start when the curtain is open', async () => {
+		const clock = manualClock()
+		const { game, s } = await newGame({ clues: ['poster'] }, 2, { sleep: clock.sleep, now: clock.now })
+		await clock.advance(500)
+		await game.command(1, { a: 'steal' })
+		await game.command(1, wrongGuess(game))
+		expect([s.kind, s.timer?.running]).toEqual(['turn', false])
+		await clock.advance(POSTER_LEAD_MS - 500)
+		expect([s.timer?.running, s.timer?.elapsed]).toEqual([true, 0])
+	})
+
+	it('typing: after «¡Para!» nobody can steal, so the clock stays stopped', async () => {
+		const { game, s, clock } = await timed()
+		await clock.advance(7000)
+		await game.command(0, { a: 'know' })
+		expect(s.guess?.stealable).toBe(false)
+		await game.command(1, { a: 'steal' })
+		expect([s.kind, s.actor, s.timer?.running]).toEqual(['turn', 0, false])
+	})
+
+	it('time running out while a typed answer is being checked counts once', async () => {
+		const clock = manualClock()
+		let release = () => {}
+		const held = new Promise<void>((resolve) => { release = resolve })
+		// The saga check of a typed title takes a while: answer it only when the test says so
+		const slow: Tmdb = async (path, params) => (path === '/movie/9999' ? held.then(() => ({ belongs_to_collection: null })) : demoTmdb(path, params))
+		const { game, s } = await newGame({ clues: ['poster'], steal: false }, 2, { sleep: clock.sleep, now: clock.now, tmdb: slow })
+		;(game as any).current.movie.saga = { id: 1, name: 'Saga' } // so a wrong title is checked against it
+		await clock.advance(POSTER_LEAD_MS + 14000)
+		const answering = game.command(0, wrongGuess(game))
+		await clock.advance(1000) // time is up while the check is pending
+		release()
+		await answering
+		await clock.advance(100) // the clock waited for the check; now time is up
+		expect([s.phase, s.actor, s.kind, s.teams[0].score]).toEqual(['guess', 1, 'rebound', 0])
+		expect((game as any).current.log.length).toBe(1)
 	})
 
 	it('never puts the title in the snapshot while the clock runs', async () => {

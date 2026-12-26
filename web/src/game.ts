@@ -18,6 +18,7 @@ const POSTER_MS = 15000
 const POSTER_STEP_MS = POSTER_MS / 3
 /** The screens open the curtain and count 3-2-1 first: the clock waits for them */
 export const POSTER_LEAD_MS = 2000
+const BUSY_RETRY_MS = 100
 const POSTER_EFFECTS: PosterEffect[] = ['blur', 'pixels', 'tiles', 'spotlight']
 const TRAILER_MS = 6200
 
@@ -72,6 +73,10 @@ interface Clock {
 	base: number
 	since: number | null
 	run: number
+	/** The curtain is open: until then nothing may start the clock but the lead-in */
+	ready: boolean
+	/** Typing: the team pressed «¡Para!» and answers now; nothing restarts the clock or steals */
+	held: boolean
 }
 
 interface CategoryDeck {
@@ -246,7 +251,11 @@ export class Game {
 			case 'know':
 				if (s.opts.aloud) return this.claim()
 				// Typing: on a timed poster «¡Para!» only stops the clock, then the team types
-				if (turn.clock?.since != null) { this.stopClock(turn); return this.emit() }
+				if (turn.clock?.since != null) {
+					turn.clock.held = true
+					this.stopClock(turn)
+					return this.emit()
+				}
 				return
 		}
 	}
@@ -267,7 +276,7 @@ export class Game {
 			// The hidden poster is a race against the clock, hidden a different way each turn
 			const effect = picked?.[0].kind === 'poster' ? POSTER_EFFECTS[Math.floor(r() * POSTER_EFFECTS.length)] : undefined
 			const clue = effect ? picked!.map((level) => ({ ...level, effect })) : picked
-			const clock = effect ? { base: 0, since: null, run: 0 } : null
+			const clock = effect ? { base: 0, since: null, run: 0, ready: false, held: false } : null
 			this.current = { movie, clue, main, extra, pos: `${15 + r() * 70}% ${15 + r() * 70}%`, tries: 0, hintUsed: false, opened: false, sagaHit: false, clock, ownerPoints: 0, busy: false, log: [] }
 		} catch (error) {
 			return this.fail(messageOf(error))
@@ -329,7 +338,8 @@ export class Game {
 			if (revealed) return this.toPlace(s.owner, 'turn') // con el título a la vista ya nadie puede adivinar
 			this.setActor(s.owner, 'turn')
 			this.setGuess(`Robo fallido de ${actor.name}. Sigue ${s.teams[s.owner].name}.`, TRIES_PER_TURN - turn.tries)
-			if (turn.clock) this.startClock(turn) // the team in turn carries on against the clock
+			// The team in turn carries on against the clock, once the curtain is open
+			if (turn.clock?.ready && !turn.clock.held) this.startClock(turn)
 			return this.emit()
 		}
 		if (s.kind === 'rebound') {
@@ -499,6 +509,7 @@ export class Game {
 		this.snap.timer = { total: POSTER_MS, elapsed: 0, running: false }
 		void this.deps.sleep(POSTER_LEAD_MS).then(() => {
 			const s = this.snap
+			turn.clock!.ready = true
 			// Not if the turn moved on, or a team already claimed or stole it during the countdown
 			if (this.current !== turn || s.phase !== 'guess' || s.kind !== 'turn' || s.guess?.claimed || turn.clock!.run > 0) return
 			this.startClock(turn)
@@ -521,6 +532,11 @@ export class Game {
 		clock.since = null
 		clock.run++ // the pending tick wakes up to a newer run and stops
 		this.snap.timer = { total: POSTER_MS, elapsed: clock.base, running: false }
+		// The value follows the time on the clock, even when its tick is running late
+		turn.opened = clock.base >= POSTER_STEP_MS
+		turn.hintUsed = clock.base >= 2 * POSTER_STEP_MS
+		this.showClue()
+		if (this.snap.guess) this.refreshFlags()
 	}
 
 	/** Wakes at each step: the value drops 3 → 2 → 1, and at the end time is up */
@@ -531,6 +547,11 @@ export class Game {
 			const due = Math.min(POSTER_MS, (Math.floor(before / POSTER_STEP_MS) + 1) * POSTER_STEP_MS)
 			await this.deps.sleep(due - before)
 			if (this.current !== turn || clock.run !== run || this.snap.phase !== 'guess') return
+			// A typed title is being checked: let that answer land before time can run out
+			if (turn.busy) {
+				await this.deps.sleep(BUSY_RETRY_MS)
+				continue
+			}
 			const now = this.elapsed(clock)
 			if (now < due) continue // woke early: sleep the rest
 			if (now >= POSTER_MS) return this.timeUp(turn)
@@ -765,7 +786,7 @@ export class Game {
 		const timed = !!turn.clock // time gives the clues on a timed poster
 		g.canHint = ownersMove && !timed && !turn.hintUsed && (!!turn.clue || s.opts.trailer || turn.extra.length > 0 || s.opts.zoom)
 		g.canOpen = ownersMove && !timed && (!!turn.clue || s.opts.zoom) && !turn.opened && !turn.hintUsed
-		g.stealable = ownersMove && s.opts.steal && s.teams.length > 1
+		g.stealable = ownersMove && s.opts.steal && s.teams.length > 1 && !turn.clock?.held
 		g.worth = s.kind === 'rebound' ? POINTS.rebound : this.filmValue()
 	}
 

@@ -204,6 +204,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	let clockSince = 0
 	let clockRunning = false
 	let tickTimer = 0
+	/** Only the latest mosaic loop draws: a resync starts a new one and the old one bows out */
+	let pixelsRun = 0
 
 	/** Local estimate of the poster clock: the last elapsed time the screen sent, plus what has passed since */
 	const clockNow = () => clockBase + (clockRunning ? performance.now() - clockSince : 0)
@@ -217,6 +219,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const key = timer ? `${s.turn}:${timer.elapsed}:${timer.running}` : ''
 		if (key === clockKey) return
 		clockKey = key
+		const wasRunning = clockRunning
 		clockBase = timer?.elapsed ?? 0
 		clockSince = performance.now()
 		clockRunning = !!timer?.running
@@ -228,7 +231,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			for (const el of box.querySelectorAll('.timed img, .timed .spot, .tiles i, .timebar i')) replay(el, 'go')
 		}
 		drawPixels() // one frame even when stopped, so a screen joining mid-turn shows the right mosaic
-		if (ctx.role === 'host') scheduleTick(timer)
+		// A tick rings when the clock starts or resumes; a resync mid-run keeps the cadence
+		if (ctx.role === 'host') scheduleTick(timer, !wasRunning)
 	}
 
 	/** The mosaic effect: the poster drawn tiny and blown up, a little finer each frame */
@@ -236,9 +240,12 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const canvas = root.querySelector<HTMLCanvasElement>('.fx-pixels canvas')
 		const img = root.querySelector<HTMLImageElement>('.fx-pixels img')
 		if (!canvas || !img) return
+		const run = ++pixelsRun
+		// A freshly inserted poster may still be loading: draw once it has arrived
+		if (!img.complete) return img.addEventListener('load', () => run === pixelsRun && drawPixels(), { once: true })
 		const draw = () => {
 			const timer = snap?.timer
-			if (!timer || !canvas.isConnected) return
+			if (run !== pixelsRun || !timer || !canvas.isConnected) return
 			const progress = Math.min(1, clockNow() / timer.total)
 			canvas.hidden = progress >= 1 // time is up: the poster itself, whole
 			canvas.parentElement?.classList.toggle('done', progress >= 1)
@@ -258,12 +265,12 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	}
 
 	/** A projector tick that speeds up as time runs out */
-	function scheduleTick(timer: Snapshot['timer']) {
+	function scheduleTick(timer: Snapshot['timer'], ring = true) {
 		clearTimeout(tickTimer)
 		if (!timer?.running) return
 		const left = timer.total - clockNow()
 		if (left <= 0) return
-		playSound('tick')
+		if (ring) playSound('tick')
 		const gap = left < 2000 ? 250 : left < 5000 ? 500 : 1000
 		tickTimer = window.setTimeout(() => scheduleTick(snap?.timer), gap)
 	}
