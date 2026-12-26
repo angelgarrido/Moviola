@@ -7,6 +7,7 @@ import { attentionKey, padStep, tvLine } from './narrate'
 import { CATEGORIES } from './categories'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { CLUE_KINDS } from './clues'
+import { CREDITS, type Credit, SOUND_CREDITS, SPECIAL_THANKS } from './credits'
 import { MOTION, confetti, replay } from './fx'
 import { type Game, MAX_TEAMS, POINTS } from './game'
 import type { ChannelStatus } from './realtime'
@@ -567,7 +568,15 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			<h2>Líneas de tiempo</h2>
 			${s.teams.map((team) => `<p><b style="color:${team.color}">${esc(team.name)}</b><br><span class="muted">${team.timeline.map((c) => `${c.year} ${esc(c.title)}`).join(' · ')}</span></p>`).join('')}
 			${ctx.host ? '<div class="row"><button class="primary" data-ui="start">Jugar otra</button><button class="ghost" data-ui="lobby">Cambiar equipos o ajustes</button></div>' : ''}
+			${creditsHtml()}
 		</div>`
+	}
+
+	/** Who the game owes what to, at the end of every game, like a film's closing credits */
+	function creditsHtml() {
+		const line = (credit: Credit) => `<li><b>${esc(credit.what)}:</b> ${esc(credit.who)}${credit.note ? ` <span class="muted">· ${esc(credit.note)}</span>` : ''}</li>`
+		const thanks = SPECIAL_THANKS.length ? `<p class="thanks"><b>Agradecimientos especiales:</b> ${SPECIAL_THANKS.map(esc).join(', ')}</p>` : ''
+		return `<section class="credits"><h3>Créditos</h3><ul>${[...CREDITS, ...SOUND_CREDITS].map(line).join('')}</ul>${thanks}</section>`
 	}
 
 	// ── Efectos ─────────────────────────────────────────────────────────────────

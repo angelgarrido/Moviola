@@ -22,7 +22,7 @@ Where to look: Freesound with its CC0 licence filter (needs a free account to do
 
 ## What is in the repository
 
-Record each file here when it's added, so its licence can always be checked.
+Record each file here when it's added, so its licence can always be checked, and add a line for it to `SOUND_CREDITS` in `web/src/credits.ts`, which the end screen shows. CC0 needs no credit, but the game gives one anyway.
 
 | File | Source (URL) | Author | Licence |
 | --- | --- | --- | --- |
