@@ -1,6 +1,12 @@
 node_modules
 .sst
 dist
+*.log
+
+# Secretos y entorno local
+.secrets
+.secrets*
+.secrets.*
+!.secrets.template
 .env*
 !.env.example
-*.log

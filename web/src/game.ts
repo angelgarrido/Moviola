@@ -53,7 +53,8 @@ export const norm = (text: string | undefined) =>
 	(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export const defaultOptions = (): Options => ({
-	cats: [0], rounds: 8, zoom: false, aloud: false, trailer: false,
+	// En voz alta por defecto: es un juego de grupo, no de teclear cada uno en su móvil
+	cats: [0], rounds: 8, zoom: false, aloud: true, trailer: false,
 	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2,
 })
 

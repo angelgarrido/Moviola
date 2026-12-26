@@ -24,14 +24,22 @@ Temas por sala, bajo `moviola/{stage}`:
 Cuenta AWS `760455536399`, perfil `moviola-temp`, región `eu-west-3`. Dominio: `moviola.agp.cat` en `prod` y `{stage}.moviola.agp.cat` en el resto.
 
 ```bash
-aws sso login --profile moviola-temp
 npm install
-npx sst secret set TmdbKey <clave de TMDB> --stage dev
-npx sst secret set TokenSecret "$(openssl rand -hex 32)" --stage dev
-npx sst deploy --stage dev
+npm run sso                 # inicio de sesión SSO (sesión `neurobrew`)
+cp .secrets.template .secrets.dev   # y rellena los dos valores
+npm run deploy:dev          # carga .secrets.dev y despliega el stage dev
 ```
 
-Los secretos son por stage: hay que repetirlos con `--stage prod` antes del primer despliegue de producción.
+| Script | Qué hace |
+| --- | --- |
+| `npm run sso` | Inicia sesión en AWS por SSO |
+| `npm run dev` | `sst dev` en tu stage personal |
+| `npm run deploy` | Carga `.secrets` y despliega tu stage personal |
+| `npm run deploy:dev` / `deploy:prod` | Carga `.secrets.dev` / `.secrets.prod` y despliega ese stage |
+| `npm run secrets:load` / `:load-dev` / `:load-prod` | Solo carga los secretos |
+| `npm run remove -- --stage <stage>` | Borra un stage |
+
+Secretos (ver `.secrets.template`): `SecretTmdbApiKey` y `SecretRoomTokenKey`. SST exige que el nombre empiece por mayúscula, así que siguen la forma `SecretXxx` de `today`.
 
 CloudFront, su certificado (us-east-1) y el registro DNS de Route 53 quedan fuera de `eu-west-3`; `npx sst remove --stage <stage>` lo borra todo igualmente.
 
@@ -48,7 +56,13 @@ npm test          # motor del juego, tokens y permisos
 npm run typecheck
 ```
 
+## Marca
+
+Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md`](docs/brand/brand-book.md). Originales en `assets/brand/`.
+
 ## Reglas
+
+- La respuesta se dice en voz alta por defecto y el grupo valida; escribir el título es la alternativa.
 
 - Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
 - Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas.
