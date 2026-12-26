@@ -324,13 +324,14 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 	html.tv-game #app { height: 100vh; height: 100dvh; min-height: 0; padding: 10px 20px 16px; gap: 10px; }
 	html.tv-game .layout { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 	html.tv-game .stage { min-height: 0; }
-	html.tv-game .screen-box { flex: 1 1 auto; min-height: 0; display: flex; align-items: flex-start; justify-content: center; }
+	html.tv-game .screen-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 	/* 16:9 as wide as the column but no taller than what is left: an estimate of the header and
 	   status line first, for older TV browsers, then the exact size where container units exist */
 	html.tv-game .screen { width: min(100%, calc((100vh - 200px) * 16 / 9)); }
 	html.tv-game .side { min-height: 0; overflow-y: auto; gap: 10px; }
 	/* One line in the header: a wrapped kicker would cost the screen a row of height */
 	html.tv-game .turn { flex-wrap: nowrap; }
+	html.tv-game .kicker { white-space: nowrap; }
 	html.tv-game .turn .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 	html.tv-game .seats { gap: 6px; }
 	html.tv-game .seat { padding: 4px 8px; }
@@ -349,7 +350,7 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 @supports (width: 1cqh) {
 	@media (min-width: 900px) and (orientation: landscape) {
 		html.tv-game .screen-box { container-type: size; }
-		html.tv-game .screen { width: min(100cqw, calc(100cqh * 16 / 9)); }
+		html.tv-game .screen { width: min(100cqw, calc((100cqh - 20px) * 16 / 9)); } /* leaves room for the time bar */
 	}
 }
 /* Lobby: each group of options with a heading you can find at a glance */
@@ -357,7 +358,7 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .opt-title small { font-family: var(--body); font-size: 14px; color: var(--muted); letter-spacing: 0; margin-left: 8px; }
 /* What is happening, in one line between the header and the screen, readable across the room */
 .stage { display: flex; flex-direction: column; gap: 8px; }
-.screen-box { min-width: 0; }
+.screen-box { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .tv-line { font-family: var(--display); font-size: clamp(20px, min(2.6vw, 4.6vh), 40px); letter-spacing: .04em; line-height: 1.05; text-align: center;
 	padding: 4px 14px 2px; border-radius: 12px; background: #05070c; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .tv-line:empty { display: none; }
@@ -399,12 +400,14 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(7, 1fr); }
 .tiles i { background: #1b2740; box-shadow: inset 0 0 0 1px #05070c; }
 .spot { position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 200vmax rgba(5, 7, 12, .97); }
-.timebar { width: min(60%, 420px); height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; flex: none; }
+/* Under the screen: whoever is answering, how much time is left */
+.timebar { align-self: center; width: min(70%, 560px); height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; flex: none; }
 .timebar i { display: block; height: 100%; background: linear-gradient(90deg, var(--red), var(--amber)); transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
 	.clue-poster.timed img { filter: none; transition: none; }
 	.timed .go, .timebar .go { animation-duration: 15s; animation-timing-function: linear; animation-fill-mode: both;
 		animation-delay: calc(var(--d, 0s) + var(--elapsed, 0ms)); animation-play-state: var(--clock, running); }
+	.timebar .go { animation-duration: var(--total, 15s); } /* the bar lasts as long as its own clock */
 	.fx-blur img.go { animation-name: posterBlur; }
 	.fx-pixels img { visibility: hidden; } /* the canvas draws it */
 	.fx-pixels.done img { visibility: visible; } /* time is up: the poster itself */

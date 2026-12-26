@@ -39,7 +39,7 @@ const SKELETON = `
 			<div class="curtain left"></div><div class="curtain right"></div>
 			<div class="leader" id="leader" hidden><span id="leaderNumber"></span></div>
 			<div class="burn" id="burn" hidden></div>
-		</div></div>
+		</div><div class="timebar" id="timebar" hidden><i></i></div></div>
 	</section>
 	<aside class="side">
 		<section class="seats" id="seats"></section>
@@ -184,7 +184,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const cover = clue.effect === 'tiles' ? tilesHtml(clue.path)
 				: clue.effect === 'spotlight' ? '<div class="spot"></div>'
 				: clue.effect === 'pixels' ? '<canvas class="pixels"></canvas>' : ''
-			return `${kicker}<div class="clue-poster timed fx-${clue.effect} blur-${clue.blur}"><img alt="" src="${src}">${cover}</div><div class="timebar"><i></i></div>`
+			return `${kicker}<div class="clue-poster timed fx-${clue.effect} blur-${clue.blur}"><img alt="" src="${src}">${cover}</div>`
 		}
 		if (clue.kind === 'cast') {
 			const person = (p: { name: string; photo?: string; voice?: boolean }) =>
@@ -198,42 +198,66 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		return `${kicker}<p class="clue-text clue-${clue.kind}">${esc(clue.text)}</p>${extra}`
 	}
 
-	// ── Timed poster ────────────────────────────────────────────────────────────
+	// ── Clocks ──────────────────────────────────────────────────────────────────
 
-	let clockKey = ''
-	let clockBase = 0
-	let clockSince = 0
-	let clockRunning = false
+	/** A local estimate of one of the screen's clocks: the last elapsed time it sent, plus what has passed since */
+	function localClock() {
+		let key = ''
+		let base = 0
+		let since = 0
+		let running = false
+		return {
+			now: () => base + (running ? performance.now() - since : 0),
+			isRunning: () => running,
+			/** Takes the screen's latest reading; true when it changed. The heartbeat repeats the same one. */
+			update(turn: number, clock: Snapshot['timer']) {
+				const next = clock ? `${turn}:${clock.total}:${clock.elapsed}:${clock.running}` : ''
+				if (next === key) return false
+				key = next
+				base = clock?.elapsed ?? 0
+				since = performance.now()
+				running = !!clock?.running
+				return true
+			},
+		}
+	}
+
+	const unveilClock = localClock()
+	const answerClock = localClock()
 	let tickTimer = 0
 	/** Only the latest mosaic loop draws: a resync starts a new one and the old one bows out */
 	let pixelsRun = 0
 
-	/** Local estimate of the poster clock: the last elapsed time the screen sent, plus what has passed since */
-	const clockNow = () => clockBase + (clockRunning ? performance.now() - clockSince : 0)
-
 	/**
-	 * Lines the reveal animations up with the screen's clock, and pauses them when someone stops it.
-	 * Only when the timer changes: the heartbeat repeats the same one and must not pull them back.
+	 * Lines the poster's reveal and the time bar up with the screen's clocks, and pauses them when
+	 * someone stops a clock. Only when a clock changes, so animations aren't pulled back.
 	 */
-	function syncPosterClock(s: Snapshot) {
-		const timer = s.timer
-		const key = timer ? `${s.turn}:${timer.elapsed}:${timer.running}` : ''
-		if (key === clockKey) return
-		clockKey = key
-		const wasRunning = clockRunning
-		clockBase = timer?.elapsed ?? 0
-		clockSince = performance.now()
-		clockRunning = !!timer?.running
-		const box = $('clue')
-		if (timer) {
-			box.style.setProperty('--elapsed', `${-timer.elapsed}ms`)
-			box.style.setProperty('--clock', timer.running ? 'running' : 'paused')
-			// Restart the animations so they read the new delay
-			for (const el of box.querySelectorAll('.timed img, .timed .spot, .tiles i, .timebar i')) replay(el, 'go')
+	function syncClocks(s: Snapshot) {
+		const unveil = s.unveil
+		if (unveilClock.update(s.turn, unveil)) {
+			const box = $('clue')
+			if (unveil) {
+				box.style.setProperty('--elapsed', `${-unveil.elapsed}ms`)
+				box.style.setProperty('--clock', unveil.running ? 'running' : 'paused')
+				// Restart the animations so they read the new delay
+				for (const el of box.querySelectorAll('.timed img, .timed .spot, .tiles i')) replay(el, 'go')
+			}
+			drawPixels() // one frame even when stopped, so a screen joining mid-turn shows the right mosaic
 		}
-		drawPixels() // one frame even when stopped, so a screen joining mid-turn shows the right mosaic
-		// A tick rings when the clock starts or resumes; a resync mid-run keeps the cadence
-		if (ctx.role === 'host') scheduleTick(timer, !wasRunning)
+		const timer = s.timer
+		const wasRunning = answerClock.isRunning()
+		if (answerClock.update(s.turn, timer)) {
+			const bar = $('timebar')
+			bar.hidden = !timer
+			if (timer) {
+				bar.style.setProperty('--total', `${timer.total}ms`)
+				bar.style.setProperty('--elapsed', `${-timer.elapsed}ms`)
+				bar.style.setProperty('--clock', timer.running ? 'running' : 'paused')
+				replay(bar.firstElementChild, 'go')
+			}
+			// A tick rings when a clock starts or resumes; a resync mid-run keeps the cadence
+			if (ctx.role === 'host') scheduleTick(timer, !wasRunning)
+		}
 	}
 
 	/** The mosaic effect: the poster drawn tiny and blown up, a little finer each frame */
@@ -245,9 +269,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		// A freshly inserted poster may still be loading: draw once it has arrived
 		if (!img.complete) return img.addEventListener('load', () => run === pixelsRun && drawPixels(), { once: true })
 		const draw = () => {
-			const timer = snap?.timer
-			if (run !== pixelsRun || !timer || !canvas.isConnected) return
-			const progress = Math.min(1, clockNow() / timer.total)
+			const unveil = snap?.unveil
+			if (run !== pixelsRun || !unveil || !canvas.isConnected) return
+			const progress = Math.min(1, unveilClock.now() / unveil.total)
 			canvas.hidden = progress >= 1 // time is up: the poster itself, whole
 			canvas.parentElement?.classList.toggle('done', progress >= 1)
 			const width = (canvas.width = canvas.clientWidth || 200)
@@ -260,7 +284,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				g.drawImage(img, 0, 0, cells, rows)
 				g.drawImage(canvas, 0, 0, cells, rows, 0, 0, width, height)
 			}
-			if (clockRunning && progress < 1) requestAnimationFrame(draw)
+			if (unveilClock.isRunning() && progress < 1) requestAnimationFrame(draw)
 		}
 		requestAnimationFrame(draw)
 	}
@@ -269,7 +293,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	function scheduleTick(timer: Snapshot['timer'], ring = true) {
 		clearTimeout(tickTimer)
 		if (!timer?.running) return
-		const left = timer.total - clockNow()
+		const left = timer.total - answerClock.now()
 		if (left <= 0) return
 		if (ring) playSound('tick')
 		const gap = left < 2000 ? 250 : left < 5000 ? 500 : 1000
@@ -302,7 +326,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			clue.innerHTML = clueMarkup
 		}
 		clue.hidden = !s.clue
-		syncPosterClock(s)
+		syncClocks(s)
 
 		const key = s.trailer ? `${s.trailer.key}:${s.trailer.start}` : ''
 		if (key !== trailerKey) {
@@ -380,8 +404,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const t = actor.id
 		const busy = g.hinting ? 'disabled' : ''
 		// Against the clock, the button to stop it is the biggest thing on the phone
-		const racing = !!s.timer?.running
-		const stop = racing ? actButton(t, 'know', s.opts.aloud ? '¡Lo sé! ¡Para!' : '¡Para!', 'primary wide stop', busy) : ''
+		// Aloud, «¡Lo sé!» stops any clock; typing, «¡Para!» only freezes the hidden poster's reveal
+		const stop = !s.timer?.running ? ''
+			: s.opts.aloud ? actButton(t, 'know', '¡Lo sé! ¡Para!', 'primary wide stop', busy)
+			: s.unveil?.running ? actButton(t, 'know', '¡Para!', 'primary wide stop', busy) : ''
 		const typing = `<label>¿Qué película es?<input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista" data-team="${t}" ${busy}></label><ul class="sugg" id="sugg"></ul>`
 		const body = s.opts.aloud
 			? `<p>Si lo sabéis, pulsad y decidlo en voz alta.</p>${stop || actButton(t, 'know', '¡Lo sé!', 'primary wide', busy)}`
@@ -462,6 +488,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			<div class="picks">${CATEGORIES.map((c, i) => `<button class="pick" data-ui="cat" data-i="${i}" aria-pressed="${o.cats.includes(i)}">${esc(c.name)}</button>`).join('')}</div>
 			<div class="row">
 				${select('rounds', 'Rondas por equipo', [[5, '5'], [8, '8'], [12, '12']])}
+				${select('answerTime', 'Tiempo para responder', [[20, '20 s'], [30, '30 s'], [45, '45 s'], [0, 'Sin límite']])}
 				${select('zoom', 'Dificultad', [[false, 'Fotograma completo'], [true, 'Recorte ampliado']])}
 				${select('aloud', 'Respuesta', [[true, 'En voz alta (en grupo)'], [false, 'Escribir el título']])}
 				${select('trailer', 'Pista de 5 segundos', [[false, 'Ráfaga de fotogramas'], [true, 'Trozo del tráiler']])}

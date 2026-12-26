@@ -49,6 +49,8 @@ export interface Options {
 	stealsPerTeam: number
 	/** How many TMDB pages (20 movies each, by vote count) each category draws from: fewer means better-known movies */
 	depth: number
+	/** Seconds the team in turn has to answer (the rebound team and a thief get half); 0 for no limit */
+	answerTime: number
 }
 
 export interface LogLine {
@@ -99,8 +101,10 @@ export interface Snapshot {
 		/** The gap the placing team is pointing at, so the room can see and argue before it is placed */
 		aim?: number
 	}
-	/** The timed poster's clock: every screen draws the reveal from it. Times in ms. */
+	/** The clock counting now (the bar and the ticking): the team in turn's, or the rebound's or thief's. Times in ms. */
 	timer?: { total: number; elapsed: number; running: boolean }
+	/** How far the hidden poster has revealed itself; it stays after its clock, e.g. during a rebound */
+	unveil?: { total: number; elapsed: number; running: boolean }
 	reveal?: { title: string; year: number; poster?: string; saga?: string; log: LogLine[]; last: boolean }
 	/** Efectos del último cambio; cada cliente reproduce una sola vez los que no ha visto */
 	fx?: Fx[]
