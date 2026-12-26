@@ -446,11 +446,12 @@ export class Game {
 		const s = this.snap
 		const turn = this.current!
 		if (verdict === 'right') return this.onCorrect()
-		if (verdict === 'saga' && s.kind === 'turn' && turn.movie.saga) {
-			turn.sagaHit = true
-			return this.onWrong(null) // the title is out, so this ends the guessing with the saga point
-		}
-		return this.onWrong(null, true)
+		if (verdict === 'wrong') return this.onWrong(null, true)
+		// Only the team in turn can score a saga, and only if the movie has one. Anything else, such
+		// as a verdict from an older pad, is ignored rather than counted as a fail.
+		if (verdict !== 'saga' || s.kind !== 'turn' || !turn.movie.saga) return
+		turn.sagaHit = true
+		return this.onWrong(null) // the title is out, so this ends the guessing with the saga point
 	}
 
 	// ── Línea de tiempo ─────────────────────────────────────────────────────────

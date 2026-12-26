@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoTmdb } from '../demo'
 import { Game, POINTS, lineItems, type Deps } from '../game'
-import type { ClueKind, Options, Snapshot, Tmdb } from '../types'
+import type { ClueKind, Command, Options, Snapshot, Tmdb } from '../types'
 
 /** Azar determinista para que cada prueba sea repetible */
 function seeded(seed: number) {
@@ -252,6 +252,30 @@ describe('voice mode: «¡Lo sé!» and a rival judges', () => {
 		await game.command(0, { a: 'uncover' })
 		await game.command(0, { a: 'judge', v: 'wrong' })
 		expect([s.phase, s.actor, s.teams[1].score]).toEqual(['place', 0, POINTS.stealPenalty])
+	})
+
+	it.each([
+		['an unknown verdict, like the old «rebound»', 'turn', 'rebound'],
+		['a missing verdict', 'turn', undefined],
+		['«saga» for a rebound', 'rebound', 'saga'],
+	])('ignores %s instead of counting it as wrong', async (_, kind, verdict) => {
+		const { game, s } = await voice()
+		if (kind === 'rebound') await game.command(0, { a: 'giveup' })
+		const answering = s.actor
+		const rival = answering === 0 ? 1 : 0
+		await game.command(answering, { a: 'know' })
+		await game.command(rival, { a: 'uncover' })
+		await game.command(rival, { a: 'judge', v: verdict } as unknown as Command)
+		expect([s.phase, s.actor, s.teams[answering].score]).toEqual(['guess', answering, 0])
+	})
+
+	it('ignores «saga» when the movie has no saga', async () => {
+		const { game, s } = await voice()
+		expect((game as any).current.movie.saga).toBeFalsy() // the first demo movie has no saga
+		await game.command(0, { a: 'know' })
+		await game.command(1, { a: 'uncover' })
+		await game.command(1, { a: 'judge', v: 'saga' })
+		expect([s.phase, s.teams[0].score]).toEqual(['guess', 0])
 	})
 
 	it('with a single team there is no rival, so the team uncovers and judges itself', async () => {

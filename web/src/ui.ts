@@ -236,9 +236,13 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			.join('')
 	}
 
-	/** The rival this device judges for: a phone's own team, or on the TV a rival without a phone. Alone, the team itself. */
+	/**
+	 * The rival this device judges for: a phone's own team. The TV only stands in when no rival has
+	 * a phone, so the people with a phone in hand are the ones who judge. Alone, the team itself.
+	 */
 	function judgeTeam(s: Snapshot): Team | undefined {
 		const rivals = s.teams.length === 1 ? s.teams : s.teams.filter((team) => team.id !== s.actor)
+		if (ctx.role === 'host' && rivals.some((team) => team.pads > 0)) return undefined
 		return rivals.find((team) => mine(team))
 	}
 

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 /**
  * One coverage floor for statements, branches, functions and lines alike (same approach as
@@ -10,6 +10,8 @@ const COVERAGE_FLOOR = 85
 
 export default defineConfig({
 	test: {
+		// Reviewer agents check the repo out under .claude/worktrees; their copies are not this repo's tests
+		exclude: [...configDefaults.exclude, '.claude/**'],
 		coverage: {
 			provider: 'v8',
 			// Pure logic that runs without a browser or AWS. The DOM/network glue (ui.ts, main.ts,
