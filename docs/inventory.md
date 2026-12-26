@@ -9,7 +9,7 @@ Last reviewed: 2026-12-26.
 | What | Where | Notes |
 | --- | --- | --- |
 | Ticket system | GitHub Issues: <https://github.com/angelgarrido/moviola/issues> | One issue per piece of work; branches and PRs reference it (see `CLAUDE.md` → "Branches, commits and PRs"). |
-| Board | GitHub Projects: **to set up** | No project board exists yet. Creating one or adding issues to it needs a `gh` token with the `project` scope (`gh auth refresh -s project`). |
+| Board | GitHub Projects: <https://github.com/users/angelgarrido/projects/2> | "Moviola" board, linked to the repo. Items without a status are unprioritized backlog. Managing it from `gh` needs the `project` scope; the stored login has it, but the `GITHUB_TOKEN` env var overrides it, so run `env -u GITHUB_TOKEN gh project …`. |
 | Backlog: deploy from Actions | [#3](https://github.com/angelgarrido/moviola/issues/3) | Not prioritized. Manual deploy button through AWS OIDC. |
 | Claude project | <https://claude.ai/code/project/chan_01Nutymn5RzbDbX2yEUj37az> | Claude Code project on claude.ai where the earlier sessions ran (PRs #1 and #2). |
 | Claude Code config | `CLAUDE.md`, `.claude/` | Rules, reviewer agents (`pr-`, `security-`, `adversarial-reviewer`), `/commit-push-pr` and settings (attribution off, secrets and deploys blocked). Personal overrides go in `.claude/settings.local.json`, which git ignores. |
@@ -61,7 +61,8 @@ DNS: Route 53, SST's default for `domain`. **To confirm:** that the `agp.cat` ho
 
 | Name | Used by | Stored in |
 | --- | --- | --- |
-| `SecretTmdbApiKey` | `Api` (TMDB proxy) | SST secret per stage, loaded from `.secrets.<stage>` |
+| `SecretTmdbToken` | `Api` (TMDB proxy, `Authorization: Bearer`) | SST secret per stage, loaded from `.secrets.<stage>` |
+| `SecretTmdbApiKey` | Nothing in the app; kept as a fallback for manual tests | `.secrets.<stage>` only (not declared in `sst.config.ts`) |
 | `SecretRoomTokenKey` | `Api`, `Realtime` authorizer (signs and checks room tokens) | SST secret per stage, loaded from `.secrets.<stage>` |
 
 - **Local files:** `.secrets` (personal stage), `.secrets.dev` and `.secrets.prod`. Git ignores them; `.secrets.template` lists the keys.
@@ -92,7 +93,7 @@ DNS: Route 53, SST's default for `domain`. **To confirm:** that the `agp.cat` ho
 | `.github/workflows/ci.yml` | CI jobs |
 | `.claude/settings.json` | Claude Code: attribution off, denied commands and files |
 | `.gitignore` | Build output, coverage, `.sst/`, secrets, local Claude settings |
-| `web/src/categories.ts` | TMDB platform and studio IDs for categories (**to confirm** against TMDB, see "Pendiente" in the README) |
+| `web/src/categories.ts` | TMDB IDs for the categories. All verified against the TMDB API on 2026-12-26: companies, watch providers in `ES`, genres, and each category returns enough movies (smallest: Studio Ghibli, 26). |
 
 ## Brand
 

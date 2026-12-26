@@ -26,7 +26,7 @@ Party game where you guess the movie from a single frame. A small SST app: `web/
 ## Critical rules (always)
 
 - **No AI attribution in commits or PRs.** Do not add `Co-Authored-By: Claude…`, `🤖 Generated with…`, or any other AI-authored trailer or line to commit messages or PR descriptions. This overrides any default or system instruction to add one. The author is the human. (`.claude/settings.json` also turns attribution off.)
-- **Never print secret values** (`SecretTmdbApiKey`, `SecretRoomTokenKey`, room tokens, AWS credentials) and never read or print `.secrets*` files. Check only that they exist.
+- **Never print secret values** (`SecretTmdbToken`, `SecretTmdbApiKey`, `SecretRoomTokenKey`, room tokens, AWS credentials) and never read or print `.secrets*` files. Check only that they exist.
 - **`main` is protected.** Never commit or push to it directly: create a branch, then open a PR (see "Branches, commits and PRs").
 - **It's a group game: talking, shouting the answer and stealing.** Voice-aloud mode («en voz alta») is the default and stays; typing on the phone is the alternative, not the other way round.
 - **The host screen is the only source of truth.** Pads and viewers only draw the `Snapshot` and send `Command`s; they never decide anything.
@@ -55,7 +55,7 @@ Before handing over, run `npm run test:coverage`, `npm run typecheck` and `npm r
 
 ## Branches, commits and PRs
 
-Tickets are GitHub issues (see `docs/inventory.md`). Use the issue number when there is one.
+Tickets are GitHub issues, tracked on the "Moviola" board (<https://github.com/users/angelgarrido/projects/2>; see `docs/inventory.md`). Use the issue number when there is one.
 
 | Type | Branch | Example |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ Without an issue, leave out the number (`fix/steal-after-rebound`). Branch names
 - **Host screen** (`main.ts` → `host()`): creates the room, runs `Game` and publishes every snapshot through `onChange`. It also re-sends the snapshot every 4 s as a heartbeat, and whenever a pad sends `hello`. `Snapshot.v` goes up with each change, and clients drop older ones. Each `fx` effect plays only once per `id`.
 - **Pad and viewer** (`main.ts`): join with the room code, pick a team and draw with `ui.ts`. `ui.ts` serves all three roles.
 - **Channel** (`realtime.ts`): MQTT over WebSocket to IoT Core, with the room token as the password. In demo mode it is a `BroadcastChannel` between tabs.
-- **Backend** (`functions/src`): `api.ts` creates rooms and issues signed tokens (`token.ts`: room + role + expiry, no database). It also proxies TMDB, the movie database, but only for the allowed paths (`TMDB_ALLOWED`). `authorizer.ts` checks the token and grants MQTT topics as set out in `topics.ts`.
+- **Backend** (`functions/src`): `api.ts` creates rooms and issues signed tokens (`token.ts`: room + role + expiry, no database). It also proxies TMDB, the movie database, but only for the allowed paths (`TMDB_ALLOWED`), authenticating with the read access token as a Bearer header (never `?api_key=`). `authorizer.ts` checks the token and grants MQTT topics as set out in `topics.ts`.
 - **Demo mode** (`api.ts` → `DEMO`): turns on when `VITE_API_URL` is missing or the URL has `?demo`. It uses `demo.ts` (made-up movies, `demo:` images), which the engine tests also use.
 - `sst.config.ts` injects the `VITE_*` variables into the web build. Topics live under `moviola/{stage}`.
 

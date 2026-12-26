@@ -39,9 +39,12 @@ async function proxyTmdb(path: string, event: APIGatewayProxyEventV2): Promise<A
 	if (!TMDB_ALLOWED.test(path)) return json(404, { error: 'Ruta no permitida' })
 	if (!bearer(event)) return json(401, { error: 'Falta un token de sala válido' })
 	const query = new URLSearchParams(event.rawQueryString)
+	// Clients never choose the credentials: drop any key they send. TMDB gets the read access
+	// token in a header, so it never ends up in a URL or in request logs.
 	query.delete('api_key')
-	query.set('api_key', Resource.SecretTmdbApiKey.value)
-	const response = await fetch(`https://api.themoviedb.org/3/${path}?${query}`)
+	const response = await fetch(`https://api.themoviedb.org/3/${path}?${query}`, {
+		headers: { authorization: `Bearer ${Resource.SecretTmdbToken.value}`, accept: 'application/json' },
+	})
 	return {
 		statusCode: response.status,
 		headers: { 'content-type': 'application/json', 'cache-control': 'private, max-age=300' },

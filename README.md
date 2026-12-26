@@ -42,7 +42,7 @@ npm run deploy:dev          # carga .secrets.dev y despliega el stage dev
 | `npm run secrets:load` / `:load-dev` / `:load-prod` | Solo carga los secretos |
 | `npm run remove -- --stage <stage>` | Borra un stage |
 
-Secretos (ver `.secrets.template`): `SecretTmdbApiKey` y `SecretRoomTokenKey`. SST exige que el nombre empiece por mayúscula, así que siguen la forma `SecretXxx` de `today`.
+Secretos (ver `.secrets.template`): `SecretTmdbToken` (token de acceso de lectura de TMDB, que el proxy envía como `Authorization: Bearer`) y `SecretRoomTokenKey`. `SecretTmdbApiKey` (la clave corta v3) puede guardarse como respaldo, pero la app no la usa. SST exige que el nombre empiece por mayúscula, así que siguen la forma `SecretXxx` de `today`.
 
 CloudFront, su certificado (us-east-1) y el registro DNS de Route 53 quedan fuera de `eu-west-3`; `npx sst remove --stage <stage>` lo borra todo igualmente.
 
@@ -78,7 +78,6 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 - Nada de esto se ha desplegado todavía: `sst.config.ts`, el autorizador y la conexión MQTT del navegador están sin probar contra AWS.
 - Si la pantalla se recarga, la partida se pierde.
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
-- Los identificadores de plataformas y estudios de `web/src/categories.ts` están sin verificar contra TMDB.
 - `index.html` de la raíz es la versión anterior de un solo archivo, que sigue publicada en GitHub Pages hasta que el dominio nuevo funcione.
 
 Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.

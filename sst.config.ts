@@ -27,7 +27,8 @@ export default $config({
 		const topicPrefix = `${$app.name}/${$app.stage}`
 
 		// Secretos: se cargan desde `.secrets` con `npm run secrets:load` (ver `.secrets.template`)
-		const tmdbKey = new sst.Secret('SecretTmdbApiKey')
+		// TMDB read access token (sent as a Bearer header). The v3 API key is not used by the app.
+		const tmdbToken = new sst.Secret('SecretTmdbToken')
 		const tokenSecret = new sst.Secret('SecretRoomTokenKey')
 
 		const realtime = new sst.aws.Realtime('Realtime', {
@@ -36,7 +37,7 @@ export default $config({
 
 		const api = new sst.aws.Function('Api', {
 			handler: 'functions/src/api.handler',
-			link: [tmdbKey, tokenSecret],
+			link: [tmdbToken, tokenSecret],
 			timeout: '15 seconds',
 			url: { cors: { allowOrigins: [`https://${domain}`, 'http://localhost:5173'] } },
 		})
