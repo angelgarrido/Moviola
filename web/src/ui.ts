@@ -11,6 +11,7 @@ import { MOTION, confetti, replay } from './fx'
 import { type Game, MAX_TEAMS, POINTS } from './game'
 import type { ChannelStatus } from './realtime'
 import { isMuted, playSound, setMuted, unlockSound } from './sound'
+import { beat } from './tempo'
 import type { Clue, ClueKind, Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
 
 export interface UiContext {
@@ -289,14 +290,14 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		requestAnimationFrame(draw)
 	}
 
-	/** A projector tick that speeds up as time runs out */
+	/** Tension under the clock: a heartbeat that speeds up as time runs out, an alarm at the very end */
 	function scheduleTick(timer: Snapshot['timer'], ring = true) {
 		clearTimeout(tickTimer)
 		if (!timer?.running) return
 		const left = timer.total - answerClock.now()
 		if (left <= 0) return
-		if (ring) playSound('tick')
-		const gap = left < 2000 ? 250 : left < 5000 ? 500 : 1000
+		const { gap, alarm } = beat(left, timer.total)
+		if (ring) playSound(alarm ? 'alarm' : 'pulse')
 		tickTimer = window.setTimeout(() => scheduleTick(snap?.timer), gap)
 	}
 
