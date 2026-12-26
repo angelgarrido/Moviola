@@ -836,13 +836,13 @@ describe('quiz clues', () => {
 		expect(snapshots.filter((snapshot) => snapshot.phase === 'loading').every((snapshot) => !snapshot.clue)).toBe(true)
 	})
 
-	it('mixes the chosen kinds over a game', async () => {
-		const { game, s } = await newGame({ clues: ['frame', 'poster', 'cast', 'characters', 'synopsis'], rounds: 6, lineRebound: false, rebound: false })
-		const seen = new Set<string>()
-		for (let turn = 0; turn < 12; turn++) {
+	it('mixes the chosen kinds over a game, the frame and the poster most of all', async () => {
+		const { game, s } = await newGame({ clues: ['frame', 'poster', 'cast', 'characters', 'synopsis'], rounds: 12, lineRebound: false, rebound: false }, 2, stillTime())
+		const seen: string[] = []
+		for (let turn = 0; turn < 24; turn++) {
 			const team = s.owner
 			expect(s.phase).toBe('guess')
-			seen.add(s.clue?.kind ?? 'frame')
+			seen.push(s.clue?.kind ?? 'frame')
 			// Exactly one of the two is on screen
 			expect(Boolean(s.clue)).not.toBe(Boolean(s.frame))
 			await game.command(team, rightGuess(game))
@@ -851,7 +851,11 @@ describe('quiz clues', () => {
 			if (s.phase === 'pass') await game.command(s.actor, { a: 'ready' })
 		}
 		expect(s.phase).toBe('end')
-		expect(seen.size).toBeGreaterThanOrEqual(4)
+		const pictures = seen.filter((kind) => kind === 'frame' || kind === 'poster').length
+		expect(seen).toContain('frame')
+		expect(seen).toContain('poster')
+		expect(pictures).toBeGreaterThan(seen.length - pictures)
+		expect(seen.some((kind) => kind !== 'frame' && kind !== 'poster')).toBe(true)
 	})
 
 	it('falls back to the frame when the film has no material for the chosen kind', async () => {

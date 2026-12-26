@@ -2,9 +2,9 @@
 // los mandos), cambia el estado y avisa con una instantánea que todos los dispositivos pintan.
 // No toca el DOM ni la red directamente: todo entra por `Deps`, así se puede probar entero.
 import { CATEGORIES } from './categories'
-import { CLUE_KINDS, buildClue } from './clues'
+import { CLUE_KINDS, CLUE_WEIGHTS, buildClue, pickWeighted } from './clues'
 import { AVATARS, TEAM_COLORS, freshAvatar, funnyName } from './names'
-import type { ActorKind, Card, Clue, Command, Fx, LineItem, LogLine, Options, PosterEffect, Snapshot, Team, Tmdb, Tone } from './types'
+import type { ActorKind, Card, Clue, ClueKind, Command, Fx, LineItem, LogLine, Options, PosterEffect, Snapshot, Team, Tmdb, Tone } from './types'
 
 /** «No lo sé» never costs anything: only a wrong answer or a wrong gap does, and a failed steal the most */
 export const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, rebound: 2, placed: 2, wrong: -1, misplaced: -1, stealPenalty: -3 }
@@ -818,14 +818,14 @@ export class Game {
 	/** One of the chosen clue kinds that this film has material for; null means the frame */
 	private pickClue(detail: unknown, movie: Movie): Clue[] | null {
 		const chosen = this.snap.opts.clues?.length ? this.snap.opts.clues : ['frame' as const]
-		const options: (Clue[] | null)[] = []
+		const options: { kind: ClueKind; clue: Clue[] | null }[] = []
 		for (const kind of chosen) {
 			const clue = kind === 'frame' ? null : buildClue(kind, detail, movie)
-			if (kind === 'frame' || clue) options.push(clue)
+			if (kind === 'frame' || clue) options.push({ kind, clue })
 		}
 		// With nothing to choose from there is no draw, so a frames-only game uses no extra randomness
-		if (options.length < 2) return options[0] ?? null
-		return options[Math.floor(this.deps.random() * options.length)]
+		if (options.length < 2) return options[0]?.clue ?? null
+		return pickWeighted(options, (option) => CLUE_WEIGHTS[option.kind], this.deps.random()).clue
 	}
 
 	// ── Utilidades de estado ────────────────────────────────────────────────────
