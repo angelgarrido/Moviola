@@ -11,6 +11,20 @@ export const CLUE_KINDS: { id: ClueKind; name: string }[] = [
 	{ id: 'synopsis', name: 'Sinopsis' },
 ]
 
+/** How often each kind comes up when chosen: the pictures are the heart of the game */
+export const CLUE_WEIGHTS: Record<ClueKind, number> = { frame: 3, poster: 3, cast: 1, characters: 1, synopsis: 1 }
+
+/** One of `items` by weight, for a draw `r` in [0, 1) */
+export function pickWeighted<T>(items: T[], weight: (item: T) => number, r: number): T {
+	const total = items.reduce((sum, item) => sum + weight(item), 0)
+	let point = r * total
+	for (const item of items) {
+		point -= weight(item)
+		if (point < 0) return item
+	}
+	return items[items.length - 1]
+}
+
 const MASK = '███'
 const CAST_SIZE = 6
 /** A shorter overview is usually a placeholder and gives nothing to guess from */
