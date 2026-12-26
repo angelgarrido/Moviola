@@ -115,6 +115,8 @@ Without an issue, leave out the number (`fix/steal-after-rebound`). Branch names
 
 There is no automatic deploy yet (issue #3).
 
+**The repository uses Git's SHA-256 object format** (64-character hashes). `actions/checkout` can't fetch it, so the workflow checks out with plain git (the `CHECKOUT` snippet in `ci.yml`). Any new workflow or tool that reads git must cope with SHA-256.
+
 ## Inventory
 
 Every external resource and configuration source (GitHub, AWS, domains, TMDB, Claude, the reference repo `today`) is listed in `docs/inventory.md`. Keep it up to date when you add, rename or retire one.

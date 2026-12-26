@@ -12,12 +12,25 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# This repository uses Git's SHA-256 object format. actions/checkout runs a plain (SHA-1)
+# `git init` and then can't fetch 64-character hashes, so each job checks out with plain git:
+# full history, all branches, and the ref under test (refs/pull/<n>/merge or refs/heads/main).
+# The repository is public, so no token is needed to fetch.
+env:
+  CHECKOUT: |
+    git init --quiet --object-format=sha256 .
+    git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+    git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' "+$GITHUB_REF:refs/ci/under-test"
+    git checkout --quiet --detach refs/ci/under-test
+    git log -1 --format='Checked out %H (%s)'
+
 jobs:
   checks:
     name: checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        run: eval "$CHECKOUT"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -32,9 +45,8 @@ jobs:
     name: attribution
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout
+        run: eval "$CHECKOUT"
       - name: Reject AI attribution in the new commits
         env:
           EVENT: ${{ github.event_name }}
@@ -65,9 +77,8 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout
+        run: eval "$CHECKOUT"
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
