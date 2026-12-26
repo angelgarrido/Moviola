@@ -88,13 +88,13 @@ Without an issue, leave out the number (`fix/steal-after-rebound`). Branch names
 - **Edge cases as parameterised cases** (`it.each`) under one `describe`, not one test per input value.
 - **Test names describe the behaviour, in English** (`'a failed steal costs 2 and returns the turn to its owner'`). Existing Spanish names stay until those tests are touched.
 - **Never weaken, skip or delete a test to make a change pass.** If a test is wrong, say so and fix it as part of the change.
-- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (currently 85%; measured 2026-12-26 at 89.3% branches and 94.4% lines). It covers the pure logic: `game.ts`, `announce.ts`, `tempo.ts`, `session.ts`, `device.ts`, `narrate.ts`, `clues.ts`, `categories.ts`, `names.ts`, `tmdbCache.ts`, `token.ts` and `topics.ts`. CI fails below it.
+- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (currently 85%; measured 2026-12-26 at 89.3% branches and 94.4% lines). It covers the pure logic: `game.ts`, `announce.ts`, `tempo.ts`, `session.ts`, `device.ts`, `narrate.ts`, `clues.ts`, `reload.ts`, `categories.ts`, `names.ts`, `tmdbCache.ts`, `token.ts` and `topics.ts`. CI fails below it.
   - Raise the floor when coverage grows. Never lower it to get a change through.
   - New pure logic goes into `coverage.include`.
 
 ## Architecture
 
-- **Contract** (`web/src/types.ts`): `Snapshot` goes from the screen to everyone; `Command` and `PadMessage` go from a pad to the screen. Any protocol change starts here.
+- **Contract** (`web/src/types.ts`): `Snapshot` goes from the screen to everyone; `Command` and `PadMessage` go from a pad to the screen. Any protocol change starts here. A `Command` is always a team's order; what a phone does before it has a team (adding one from the picker) is its own `PadMessage`.
 - **Host screen** (`main.ts` → `host()`): creates the room, runs `Game` and publishes every snapshot through `onChange`. It also re-sends the snapshot every 4 s as a heartbeat, and whenever a pad sends `hello`. `Snapshot.v` goes up with each change, and clients drop older ones. Each `fx` effect plays only once per `id`.
 - **Quiz clues** (`clues.ts`): a turn shows either a frame or one quiz clue (hidden poster, cast, tagline, synopsis), built from the same TMDB details call as the frames and published as `Snapshot.clue`. Each clue has three levels that reuse the `open` and `hint` commands and the 3/2/1 points. Titles are masked in the texts; a clue never carries the title or the year.
 - **Pad and viewer** (`main.ts`): join with the room code, pick a team and draw with `ui.ts`. `ui.ts` serves all three roles.

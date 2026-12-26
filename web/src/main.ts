@@ -4,8 +4,9 @@ import './style.css'
 import { DEMO, type Session, createRoom, joinRoom, makeTmdb } from './api'
 import { characterSvg } from './characters'
 import { deviceName, joinMessage } from './device'
-import { Game, type PlayedMovies } from './game'
+import { Game, MAX_TEAMS, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
+import { browserReloadEnv, buildLabel, offersReload, reloadLatest } from './reload'
 import { readSavedHost } from './session'
 import { unlockSound } from './sound'
 import { cachedDiscover } from './tmdbCache'
@@ -53,7 +54,15 @@ function home() {
 			<button class="wide">Unirse</button>
 		</form>
 		${DEMO ? '<p class="muted">Modo demostración: películas inventadas y sin servidor. Abre el enlace de unirse en otra pestaña de este navegador.</p>' : ''}
+		<p class="muted version">${esc(buildLabel(import.meta.env.VITE_BUILD_TIME))}
+			${offersReload(import.meta.env.VITE_STAGE) ? '<button class="ghost small" id="reload">Recargar la última versión</button>' : ''}</p>
 	</div>`
+	const reload = document.getElementById('reload') as HTMLButtonElement | null
+	reload?.addEventListener('click', () => {
+		reload.disabled = true
+		reload.textContent = 'Recargando…'
+		void reloadLatest(browserReloadEnv())
+	})
 	const create = document.getElementById('create') as HTMLButtonElement
 	create.addEventListener('click', async () => {
 		create.disabled = true
@@ -123,6 +132,8 @@ async function host(session: Session, saved?: unknown) {
 			pads.set(message.pad, { team: message.team, seen: Date.now(), device: message.device })
 			countPads()
 			channel?.publish(structuredClone(game.snap)) // quien acaba de llegar necesita el estado ya
+		} else if (message.t === 'addTeam') {
+			game.addTeam() // the engine ignores it outside the lobby or with the room full
 		} else if (message.t === 'cmd') {
 			pads.set(message.pad, { ...pads.get(message.pad), team: message.team, seen: Date.now() }) // keeps its name, so no second bubble
 			void game.command(message.team, message.cmd)
@@ -246,7 +257,7 @@ async function join(room: string) {
 		app.innerHTML = ''
 		const team = choice ?? null
 		ui = createUi(app, {
-			role: team == null ? 'viewer' : 'pad', team, search: makeTmdb(session.token),
+			role: team == null ? 'viewer' : 'pad', team, search: makeTmdb(session.token), changeTeam,
 			act: (teamId, cmd) => channel.publish({ t: 'cmd', pad: padId, team: teamId, cmd } satisfies PadMessage),
 		})
 		if (latest) ui.update(latest)
@@ -254,14 +265,26 @@ async function join(room: string) {
 	}
 
 	function showPicker(snapshot: Snapshot) {
+		// A team can only be added while the teams are being set up, and up to the room's limit
+		const canAdd = snapshot.phase === 'lobby' && snapshot.teams.length < MAX_TEAMS
 		app.innerHTML = `<div class="home"><h1><img src="/logo.svg" alt="Moviola"></h1><div class="panel"><h2>Sala ${esc(room)}</h2><p>¿Con qué equipo jugáis?</p>
 			<div class="teams-pick">${snapshot.teams.map((t) => `<button class="team-pick" data-team="${t.id}" style="--c:${t.color}"><span class="token">${characterSvg(t.avatar, t.color, 'happy')}</span>${esc(t.name)}</button>`).join('')}
-			<button data-team="viewer">Solo mirar (espectador)</button></div></div></div>`
+			${canAdd ? '<button class="ghost" data-add-team>Añadir otro equipo</button>' : ''}
+			<button data-team="viewer">Solo mirar (espectador)</button></div>
+			<p class="muted">Después podréis cambiar el nombre del equipo, o cambiar de equipo.</p></div></div>`
+	}
+
+	/** Back to the picker. A reload is the simplest way to drop the running screen and its listeners. */
+	function changeTeam() {
+		sessionStorage.removeItem(teamKey)
+		location.reload()
 	}
 
 	app.addEventListener('click', (event) => {
+		if (ui) return
+		if ((event.target as HTMLElement).closest('[data-add-team]')) return channel.publish({ t: 'addTeam', pad: padId } satisfies PadMessage)
 		const button = (event.target as HTMLElement).closest<HTMLElement>('[data-team]')
-		if (!button || ui) return
+		if (!button) return
 		unlockSound() // this tap is what lets an iPhone play the «your turn» chime later
 		choice = button.dataset.team === 'viewer' ? null : Number(button.dataset.team)
 		sessionStorage.setItem(teamKey, choice == null ? 'viewer' : String(choice))

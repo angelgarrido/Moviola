@@ -65,12 +65,14 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 
 ## Reglas
 
+- La sala de espera va en dos pasos: primero los ajustes de la partida y después los equipos, con el QR para unirse.
+- Desde el móvil se elige equipo o mirar, y se puede añadir un equipo más. Cada mando puede cambiar el nombre de su equipo antes de empezar, y cambiar de equipo cuando quiera con «Cambiar de equipo».
 - La respuesta se dice en voz alta por defecto; escribir el título es la alternativa. En voz alta, el equipo que lo sabe pulsa «¡Lo sé!» y lo dice; después un rival pulsa «Destapar», el título sale en la pantalla y ese rival decide si acertó. Nadie juzga su propia respuesta. Si ningún rival tiene mando, los botones salen en la pantalla.
 - Tiempo para responder (en la sala de espera: 20, 30 o 45 segundos, o sin límite; 30 por defecto): si el equipo no responde a tiempo, cuenta como «No lo sé» y pasa el rebote. El equipo del rebote y el que roba tienen la mitad; si se les acaba, el rebote es «Paso» y el robo cuenta como fallido. «¡Lo sé!» para el reloj, y la moviola lo detiene mientras se ve. El póster oculto tiene sus propios 15 segundos. Colocar en la línea de tiempo también tiene ese tiempo (la mitad en un rebote de línea); si se acaba, cuenta como «No lo sé» al colocar.
 - «No lo sé» nunca resta. Fallar sí: −1 al fallar la película (escribiendo, solo si fallan los dos intentos), −1 al colocar en un hueco equivocado y −3 en un robo fallido.
 - Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
 - Pruebas: además del fotograma, el turno puede ser de póster oculto, reparto, personajes o sinopsis. En la sala de espera se elige cuáles entran y en cada turno sale una al azar, con más peso para unas que para otras: fotograma 4, póster oculto 3, sinopsis 2, reparto 1 y personajes 1 (con todas elegidas, más o menos un 36 %, un 27 %, un 18 % y un 9 % cada una de las dos últimas). Valen lo mismo: 3 puntos sin ayuda, 2 con «Más pista» y 1 con «Última pista». Si la película no tiene material para una prueba, sale otra o el fotograma.
-  - Póster oculto, contra reloj: el cartel sin texto se va descubriendo solo durante 15 segundos (desenfoque, píxeles, casillas que se levantan o un foco que se mueve; cambia cada turno). Vale 3 los primeros 5 segundos, después 2 y después 1; no tiene «Más pista» ni «Última pista». «¡Lo sé! ¡Para!» (o «¡Para!» si se escribe) y el robo paran el reloj y fijan lo que vale. Después de pararlo, ya no se puede robar. Si se acaba el tiempo, cuenta como «No lo sé». El reloj espera a que se abra el telón.
+  - Póster oculto, contra reloj: el cartel sin texto se va descubriendo solo durante 15 segundos (desenfoque, píxeles, casillas que se levantan o un foco que se mueve; cambia cada turno). El descubrimiento va al ritmo del reloj: se nota desde el primer segundo y el cartel queda entero un poco antes de que se acabe el tiempo. Vale 3 los primeros 5 segundos, después 2 y después 1; no tiene «Más pista» ni «Última pista». «¡Lo sé! ¡Para!» (o «¡Para!» si se escribe) y el robo paran el reloj y fijan lo que vale. Después de pararlo, ya no se puede robar. Si se acaba el tiempo, cuenta como «No lo sé». El reloj espera a que se abra el telón.
   - Reparto: primero tres secundarios, después dos más y al final el protagonista. Si solo ponen la voz (películas de animación o papeles de voz), la foto lleva la marca «Voz».
   - Personajes: primero dos personajes secundarios; después la década («Años 80») y quién la dirige, y al final el personaje protagonista. Se saltan los vacíos y los que hacen de sí mismos.
   - Sinopsis: la primera frase; después entera, y al final los géneros y el protagonista. El título se tapa en los textos.
@@ -82,6 +84,10 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 - Robo: mientras otro equipo adivina, cualquiera puede pulsar ¡Robo! (2 por equipo y partida). Si acierta se lleva los puntos de la película y la coloca en su línea; cada fallo, de película o de línea, le resta 3. Durante un robo siguen valiendo los rebotes.
 - Películas: cada categoría saca las suyas de las más votadas en TMDB, a elegir entre «Muy conocidas» (unas 300), «Conocidas» (unas 1.000, por defecto) y «Para cinéfilos» (unas 3.000). Con «Sin cortos», activado por defecto, se dejan fuera las películas de menos de 30 minutos.
 - Sin repeticiones: la pantalla recuerda las películas ya jugadas y no las repite mientras queden otras en las categorías elegidas. «Olvidar películas jugadas», en la sala de espera, empieza de cero. Las listas de películas de TMDB también se guardan en la pantalla durante 30 días, así que repetir categorías apenas hace peticiones.
+
+## Si la tele enseña una versión antigua
+
+Tras un despliegue, la portada tiene el botón «Recargar la última versión»: vacía lo que el navegador tenga guardado y vuelve a pedir la página y sus archivos. El botón sale en todos los stages menos en `prod`. Al lado sale la fecha de la versión cargada, para comparar dos dispositivos de un vistazo.
 
 ## Pendiente
 

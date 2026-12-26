@@ -9,10 +9,10 @@ import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { CLUE_KINDS } from './clues'
 import { CREDITS, type Credit, SOUND_CREDITS, SPECIAL_THANKS } from './credits'
 import { MOTION, confetti, replay } from './fx'
-import { type Game, MAX_TEAMS, POINTS } from './game'
+import { type Game, MAX_TEAMS, POINTS, POSTER_MS } from './game'
 import type { ChannelStatus } from './realtime'
 import { isMuted, playSound, setMuted, unlockSound } from './sound'
-import { beat } from './tempo'
+import { REVEAL_DONE, beat, mosaicCells, revealShare } from './tempo'
 import type { Clue, ClueKind, Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
 
 export interface UiContext {
@@ -24,6 +24,8 @@ export interface UiContext {
 	/** Solo en la pantalla: acciones de sala de espera y corrección del marcador */
 	host?: Game
 	joinUrl?: string
+	/** Controllers and viewers: go back to the team picker */
+	changeTeam?: () => void
 }
 
 const esc = (text: unknown) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -145,6 +147,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				${me ? `<span class="me" style="--c:${me.color}">${esc(me.name)}</span>` : ''}
 				<span>${round}Sala <b>${esc(s.room)}</b></span>
 				<span class="dot ${status}" title="${status === 'online' ? 'Conectado' : 'Sin conexión'}"></span>
+				${ctx.changeTeam ? `<button class="ghost small" data-ui="changeTeam">${ctx.role === 'viewer' ? 'Elegir equipo' : 'Cambiar de equipo'}</button>` : ''}
 				${ctx.role === 'host' ? `<button class="ghost small" data-ui="sound">${isMuted() ? 'Activar sonido' : 'Silenciar'}</button>` : ''}
 				${ctx.role === 'host' && 'requestFullscreen' in document.documentElement ? '<button class="ghost small" data-ui="fullscreen">Pantalla completa</button>' : ''}
 			</div>`)
@@ -167,6 +170,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (snap && snap.phase !== 'loading' && snap.phase !== 'pass') $('screen').classList.remove('closed')
 	}
 
+	const POSTER_SECONDS = POSTER_MS / 1000
+	/** How long one cover takes to lift; the same as `tileOff` in style.css */
+	const TILE_LIFT_SECONDS = 0.5
+
 	/** Covers that lift one by one, in an order every screen agrees on because it comes from the poster's path */
 	function tilesHtml(path: string) {
 		const COUNT = 35
@@ -177,8 +184,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const j = seed % (i + 1)
 			;[order[i], order[j]] = [order[j], order[i]]
 		}
-		// The last tile lifts just before time is up, so the poster is whole only at the very end
-		return `<div class="tiles">${order.map((rank) => `<i style="--d:${((rank / COUNT) * 14).toFixed(2)}s"></i>`).join('')}</div>`
+		// The last tile lifts when the reveal is done (see REVEAL_DONE), half a second before it has gone
+		const spread = POSTER_SECONDS * REVEAL_DONE - TILE_LIFT_SECONDS
+		return `<div class="tiles">${order.map((rank) => `<i style="--d:${((rank / (COUNT - 1)) * spread).toFixed(2)}s"></i>`).join('')}</div>`
 	}
 
 	function clueHtml(clue: Clue) {
@@ -278,11 +286,12 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			const unveil = snap?.unveil
 			if (run !== pixelsRun || !unveil || !canvas.isConnected) return
 			const progress = Math.min(1, unveilClock.now() / unveil.total)
-			canvas.hidden = progress >= 1 // time is up: the poster itself, whole
-			canvas.parentElement?.classList.toggle('done', progress >= 1)
+			const whole = revealShare(progress) >= 1 // a little before time is up: the poster itself
+			canvas.hidden = whole
+			canvas.parentElement?.classList.toggle('done', whole)
 			const width = (canvas.width = canvas.clientWidth || 200)
 			const height = (canvas.height = canvas.clientHeight || 300)
-			const cells = Math.round(4 + progress * progress * 60) // a few big pixels first, then finer and finer
+			const cells = mosaicCells(progress) // a few big blocks first, twice as fine at each equal step
 			const g = canvas.getContext('2d')
 			if (g && img.complete && img.naturalWidth) {
 				g.imageSmoothingEnabled = false
@@ -532,6 +541,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })
 	}
 
+	let lobbyStep: 'config' | 'teams' = 'config'
+
 	function lobbyHtml(s: Snapshot) {
 		const teams = s.teams.map((team) => `<div class="seat" style="--c:${team.color}">
 				${ctx.host ? `<button class="token" data-ui="avatar" data-team="${team.id}" title="Cambiar personaje">${chr(team, 'happy')}</button>` : `<div class="token">${chr(team, 'happy')}</div>`}
@@ -540,9 +551,26 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			</div>`).join('')
 		if (!ctx.host) {
 			const me = ctx.team != null ? s.teams[ctx.team] : null
+			// A controller names its own team here; `data-keep` stops a repaint from eating the typing
+			const naming = me ? `<label class="team-name" style="--c:${me.color}">El nombre de vuestro equipo
+				<input class="name" data-keep="1" data-ui="name" data-team="${me.id}" value="${esc(me.name)}" maxlength="28"></label>` : ''
 			return `<div class="panel"><h2>Sala ${esc(s.room)}</h2>
 				<p>${me ? `Sois <b style="color:${me.color}">${esc(me.name)}</b>. ` : ''}Esperando a que empiece la partida en la pantalla…</p>
+				${naming}
 				<div class="seats">${teams}</div></div>`
+		}
+		// Two steps, so the QR code and the teams come once the game is set up and not all at once
+		if (lobbyStep === 'config') {
+			return `<div class="lobby one-step">
+				<div class="panel">
+					<p class="lobby-step">Paso 1 de 2</p>
+					<h2>La partida</h2>
+					${optionsHtml(s.opts)}
+					${playedHtml(ctx.host.playedCount)}
+					${s.error ? `<p class="bad">${esc(s.error)}</p>` : ''}
+					<button class="primary wide big" data-ui="step" data-step="teams">Siguiente: equipos y mandos</button>
+				</div>
+			</div>`
 		}
 		return `<div class="lobby">
 			<div class="panel join">
@@ -553,17 +581,17 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				<p class="muted">Los equipos sin mando juegan desde esta pantalla.</p>
 			</div>
 			<div class="panel">
+				<p class="lobby-step">Paso 2 de 2</p>
 				<h2>Equipos</h2>
 				<div class="seats">${teams}</div>
 				<div class="row">
 					<button class="ghost" data-ui="addTeam"${s.teams.length >= MAX_TEAMS ? ' disabled' : ''}>Añadir equipo</button>
 					<button class="ghost" data-ui="removeTeam"${s.teams.length <= 1 ? ' disabled' : ''}>Quitar el último</button>
 				</div>
-				<h2>Partida</h2>
-				${optionsHtml(s.opts)}
-				${playedHtml(ctx.host.playedCount)}
+				<p class="muted">Cada equipo puede cambiar su nombre desde su mando.</p>
 				${s.error ? `<p class="bad">${esc(s.error)}</p>` : ''}
 				<button class="primary wide big" data-ui="start">Empezar</button>
+				<button class="ghost wide" data-ui="step" data-step="config">Volver a los ajustes de la partida</button>
 			</div>
 		</div>`
 	}
@@ -709,6 +737,11 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			setMuted(!isMuted())
 			return renderMarquee(snap)
 		}
+		if (data.ui === 'changeTeam') return ctx.changeTeam?.()
+		if (data.ui === 'step') {
+			lobbyStep = data.step === 'teams' ? 'teams' : 'config'
+			return void setHtml('full', lobbyHtml(snap))
+		}
 		if (data.ui === 'fullscreen') {
 			const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 			return void done.catch(() => {})
@@ -735,10 +768,22 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		}
 	})
 
+	// Tapping a team name selects it whole: the made-up name is there to be replaced, not edited
+	root.addEventListener('focusin', (event) => {
+		const field = event.target as HTMLInputElement
+		if (field.dataset?.ui === 'name') field.select()
+	})
+
 	root.addEventListener('change', (event) => {
 		const field = event.target as HTMLInputElement | HTMLSelectElement
+		if (field.dataset.ui === 'name') {
+			const team = Number(field.dataset.team)
+			if (ctx.host) return ctx.host.renameTeam(team, field.value)
+			// A controller may only name the team it plays for
+			if (ctx.role === 'pad' && team === ctx.team) ctx.act(team, { a: 'rename', name: field.value })
+			return
+		}
 		if (!ctx.host) return
-		if (field.dataset.ui === 'name') return ctx.host.renameTeam(Number(field.dataset.team), field.value)
 		const key = field.dataset.opt as keyof Options | undefined
 		if (!key) return
 		const value = field instanceof HTMLInputElement && field.type === 'checkbox' ? field.checked
@@ -803,6 +848,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			renderControls(s)
 		} else {
 			$('screen').classList.add('closed')
+			// A new visit to the lobby (after a game) starts again from the game's settings
+			if (s.phase !== 'lobby') lobbyStep = 'config'
 			setHtml('full', s.phase === 'lobby' ? lobbyHtml(s) : endHtml(s))
 			lastHtml.delete('controls')
 		}

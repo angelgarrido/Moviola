@@ -14,7 +14,7 @@ const TRIES_PER_TURN = 2
 const REFILLS_PER_DRAW = 5
 const HINT_FRAME_MS = 1000
 /** The timed poster reveals itself over this long; its value drops a point every third of it */
-const POSTER_MS = 15000
+export const POSTER_MS = 15000
 /** How long a rebound stays on offer when several teams could take it. Fixed, so it ends even with «Sin límite». */
 export const REBOUND_OFFER_MS = 10000
 const POSTER_STEP_MS = POSTER_MS / 3
@@ -329,6 +329,11 @@ export class Game {
 		const s = this.snap
 		const turn = this.current
 		if (!s.teams[teamId]) return
+		if (cmd.a === 'rename') {
+			// The name arrives from a phone: only text, and only while the teams are being set up
+			if (s.phase === 'lobby' && typeof cmd.name === 'string') this.renameTeam(teamId, cmd.name)
+			return
+		}
 		if (s.phase === 'rebound') return cmd.a === 'rebound' ? this.takeRebound(teamId) : undefined
 		if (s.phase === 'reveal' && cmd.a === 'next') return this.next()
 		if (s.phase === 'pass' && cmd.a === 'ready' && teamId === s.actor) return this.startTurn()

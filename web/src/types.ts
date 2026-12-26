@@ -149,8 +149,14 @@ export type Command =
 	| { a: 'slot'; i: number }
 	| { a: 'next' }
 	| { a: 'ready' }
+	/** Lobby only: a controller renames its own team */
+	| { a: 'rename'; name: string }
 
 /** Lo que viaja de un mando a la pantalla */
-export type PadMessage = { t: 'hello'; pad: string; team: number | null; /** A friendly name for the TV's join bubble (untrusted) */ device?: string } | { t: 'cmd'; pad: string; team: number; cmd: Command }
+export type PadMessage =
+	| { t: 'hello'; pad: string; team: number | null; /** A friendly name for the TV's join bubble (untrusted) */ device?: string }
+	| { t: 'cmd'; pad: string; team: number; cmd: Command }
+	/** From the team picker, before the phone belongs to any team, so it cannot be a team's `Command` */
+	| { t: 'addTeam'; pad: string }
 
 export type Tmdb = (path: string, params?: Record<string, string | number | boolean>) => Promise<any>
