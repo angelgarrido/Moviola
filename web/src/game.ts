@@ -671,6 +671,7 @@ export class Game {
 		g.canHint = ownersMove && !turn.hintUsed && (!!turn.clue || s.opts.trailer || turn.extra.length > 0 || s.opts.zoom)
 		g.canOpen = ownersMove && (!!turn.clue || s.opts.zoom) && !turn.opened && !turn.hintUsed
 		g.stealable = ownersMove && s.opts.steal && s.teams.length > 1
+		g.worth = s.kind === 'rebound' ? POINTS.rebound : this.filmValue()
 	}
 
 	private award(team: Team, points: number) {

@@ -83,6 +83,8 @@ export interface Snapshot {
 		canOpen: boolean
 		hinting: boolean
 		stealable: boolean
+		/** What a right answer scores now, so the screens can say what is at stake */
+		worth?: number
 		/** Voice mode: the acting team said «¡Lo sé!» and is saying the title aloud; a rival uncovers it */
 		claimed?: boolean
 		/** Voice mode: the title, once a rival has uncovered it so the room can judge the answer */
