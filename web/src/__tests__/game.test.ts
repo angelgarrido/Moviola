@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoTmdb } from '../demo'
-import { Game, POINTS, lineItems } from '../game'
-import type { Options, Snapshot } from '../types'
+import { Game, POINTS, lineItems, type Deps } from '../game'
+import type { Options, Snapshot, Tmdb } from '../types'
 
 /** Azar determinista para que cada prueba sea repetible */
 function seeded(seed: number) {
@@ -11,9 +11,9 @@ function seeded(seed: number) {
 	}
 }
 
-async function newGame(options: Partial<Options> = {}, teams = 2) {
+async function newGame(options: Partial<Options> = {}, teams = 2, deps: Partial<Deps> = {}) {
 	const snapshots: Snapshot[] = []
-	const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), onChange: (s) => snapshots.push(s) }, 'TEST1')
+	const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: (s) => snapshots.push(s), ...deps }, 'TEST1')
 	while (game.snap.teams.length < teams) game.addTeam()
 	game.setOptions({ rounds: 3, aloud: false, ...options })
 	await game.start()
@@ -225,5 +225,90 @@ describe('huecos de la línea de tiempo', () => {
 		const labels = lineItems([{ year: 2020, title: 'A' }, { year: 2020, title: 'B' }, { year: 2021, title: 'C' }])
 			.flatMap((item) => ('slot' in item ? [item.label] : []))
 		expect(labels).toEqual(['Antes de 2020', 'Entre 2020 y 2021', 'Después de 2021'])
+	})
+})
+
+/** TMDB with `pages` pages of 20 movies, whose ids are `page * 100 + n`. Records each page asked for. */
+function pagedTmdb(pages: number, requested: number[] = []): Tmdb {
+	return async (path, params = {}) => {
+		if (path !== '/discover/movie') return demoTmdb(path, params)
+		const page = Number(params.page ?? 1)
+		requested.push(page)
+		const results = Array.from({ length: 20 }, (_, n) => ({
+			id: page * 100 + n, title: `P${page}-${n}`, original_title: `P${page}-${n}`, release_date: `${1950 + n}-01-01`, backdrop_path: `demo:${page * 100 + n}:0`,
+		}))
+		return { total_pages: pages, total_results: pages * 20, results: page <= pages ? results : [] }
+	}
+}
+
+const startingTitles = (s: Snapshot) => s.teams.flatMap((t) => t.timeline.map((c) => c.title)).sort()
+
+describe('movie variety', () => {
+	it('a new game skips the movies played in earlier games', async () => {
+		const played = new Set<number>()
+		await newGame({}, 2, { tmdb: pagedTmdb(3), played })
+		const earlier = new Set(played)
+		expect(earlier.size).toBe(3) // two starting cards and the first turn
+		const { game } = await newGame({}, 2, { tmdb: pagedTmdb(3), played })
+		expect(earlier.has(secret(game).id)).toBe(false)
+		expect(played.size).toBe(6) // the same seed would draw the same three movies without the memory
+	})
+
+	it('prefers unplayed movies and replays played ones only when none are left', async () => {
+		const played = new Set(Array.from({ length: 38 }, (_, i) => i + 1)) // demo movies 1–38
+		const { game, s } = await newGame({}, 2, { played })
+		expect(startingTitles(s)).toEqual(['Película 39', 'Película 40'])
+		expect(secret(game).id).toBeLessThanOrEqual(38)
+		expect([s.phase, s.error]).toEqual(['guess', undefined])
+	})
+
+	it('keeps fetching pages while they only bring played movies', async () => {
+		const played = new Set(Array.from({ length: 9 * 20 }, (_, i) => (Math.floor(i / 20) + 1) * 100 + (i % 20))) // pages 1–9
+		const { game, s } = await newGame({}, 2, { tmdb: pagedTmdb(10), played })
+		expect(startingTitles(s).every((title) => title.startsWith('P10-'))).toBe(true)
+		expect(secret(game).id).toBeGreaterThanOrEqual(1000)
+	})
+
+	it('replays a played movie after a few pages instead of fetching every page in one draw', async () => {
+		const requested: number[] = []
+		const played = new Set(Array.from({ length: 40 * 20 }, (_, i) => (Math.floor(i / 20) + 1) * 100 + (i % 20))) // all 40 pages
+		const { s } = await newGame({}, 2, { tmdb: pagedTmdb(40, requested), played })
+		expect(s.phase).toBe('guess')
+		expect(requested.length).toBeLessThan(41) // fetching every page would be 1 + 40 requests
+	})
+
+	it('says there are no movies when the categories bring none', async () => {
+		const empty: Tmdb = async (path, params) => (path === '/discover/movie' ? { total_pages: 0, total_results: 0, results: [] } : demoTmdb(path, params))
+		const { s } = await newGame({}, 2, { tmdb: empty })
+		expect([s.phase, s.error]).toEqual(['lobby', 'No hay películas suficientes en las categorías elegidas.'])
+	})
+
+	it('says the movies have run out when a game uses them all', async () => {
+		const { game, s } = await newGame({ steal: false, rebound: false, lineRebound: false, rounds: 12 }, 2, { tmdb: pagedTmdb(1) })
+		while (!s.error) { // 20 movies: two starting cards and 18 turns, then nothing left
+			await game.command(s.actor, { a: 'giveup' })
+			await game.command(s.actor, { a: 'slot', i: 0 })
+			await game.command(0, { a: 'next' })
+			if (s.phase === 'pass') await game.command(s.actor, { a: 'ready' })
+		}
+		expect([s.phase, s.turn, s.error]).toEqual(['loading', 18, 'Se han acabado las películas de estas categorías.'])
+	})
+
+	it.each([15, 50, 150])('with depth %i it draws only from that many pages', async (depth) => {
+		const requested: number[] = []
+		const { game } = await newGame({ depth }, 2, { tmdb: pagedTmdb(500, requested) })
+		const pagesLeft: number[] = (game as any).decks[0].pagesLeft
+		expect(Math.max(...requested, ...pagesLeft)).toBeLessThanOrEqual(depth)
+		expect(requested.length - 1 + pagesLeft.length).toBe(depth) // the first request only counts the pages
+	})
+
+	it('forgetting the played movies empties the memory and repaints the lobby', async () => {
+		const played = new Set<number>()
+		const { game, snapshots } = await newGame({}, 2, { played })
+		expect(game.playedCount).toBe(3)
+		const before = snapshots.length
+		game.forgetPlayed()
+		expect([played.size, game.playedCount]).toEqual([0, 0])
+		expect(snapshots).toHaveLength(before + 1)
 	})
 })
