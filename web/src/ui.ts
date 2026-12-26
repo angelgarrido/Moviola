@@ -189,7 +189,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (clue.kind === 'cast') {
 			const person = (p: { name: string; photo?: string; voice?: boolean }) =>
 				`<li>${p.photo ? `<img alt="" src="${esc(imageUrl(p.photo, 'w185'))}">` : '<span class="no-photo"></span>'}${p.voice ? '<small class="voice">Voz</small>' : ''}<b>${esc(p.name)}</b></li>`
-			return `${kicker}<ul class="clue-cast">${clue.people.map(person).join('')}</ul>`
+			return `${kicker}<ul class="clue-cast" data-count="${clue.people.length}">${clue.people.map(person).join('')}</ul>`
 		}
 		const extra = clue.extra.length ? `<p class="clue-extra">${clue.extra.map((line) => `<span>${esc(line)}</span>`).join('')}</p>` : ''
 		if (clue.kind === 'characters') {
