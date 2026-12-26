@@ -100,7 +100,8 @@ export const defaultOptions = (): Options => ({
 	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2, depth: 50, answerTime: 30,
 })
 
-const SAVE_VERSION = 1
+/** 2: clocks carry their length; saves from before the time limits are refused, not half-read */
+const SAVE_VERSION = 2
 
 /** What the screen keeps to pick the game up after a reload. Plain JSON; it never leaves that screen. */
 export interface SavedGame {
@@ -258,6 +259,8 @@ export class Game {
 				this.snap.trailer = undefined
 				this.showClue()
 				this.refreshFlags()
+				// The moviola had paused the clock: it ends here, so the clock carries on as it would have
+				if (turn.clock?.ready && !turn.clock.held && this.snap.kind === 'turn') this.startClock(turn, turn.clock)
 			}
 			const guessing = this.snap.phase === 'guess'
 			if (turn.clock && saved.clockRunning && guessing && this.snap.kind === 'turn') {
@@ -620,14 +623,23 @@ export class Game {
 			const s = this.snap
 			clock.ready = true
 			// Not if the turn moved on, or a team already claimed or stole it during the countdown
-			if (this.current !== turn || s.phase !== 'guess' || s.kind !== 'turn' || s.guess?.claimed || clock.run > 0) return
+			// Nor during a moviola: it starts the clock itself when it ends
+			if (this.current !== turn || s.phase !== 'guess' || s.kind !== 'turn' || s.guess?.claimed || s.guess?.hinting || clock.run > 0) return
 			this.startClock(turn, clock)
 			this.emit()
 		})
 	}
 
 	private startClock(turn: Turn, clock: Clock) {
-		if (clock.since != null || clock.base >= clock.total) return
+		if (clock.since != null) return
+		if (clock.base >= clock.total) {
+			// It ran out while stopped, e.g. a steal landed just after the deadline: time is up now
+			void Promise.resolve().then(() => {
+				const s = this.snap
+				if (this.current === turn && s.phase === 'guess' && (clock === turn.clock) === (s.kind === 'turn')) void this.timeUp(turn, clock)
+			})
+			return
+		}
 		clock.since = this.deps.now()
 		this.showClock(clock)
 		void this.tickClock(turn, clock, ++clock.run)
