@@ -4,7 +4,7 @@
 // taps the page, the game is silent.
 import type { AnnouncedKind } from './announce'
 
-export type SoundKind = AnnouncedKind | 'clapper' | 'tick' | 'turn' | 'pulse' | 'alarm'
+export type SoundKind = AnnouncedKind | 'clapper' | 'tick' | 'turn' | 'pulse' | 'alarm' | 'reel'
 
 const MUTED_KEY = 'moviolaMuted'
 let audio: AudioContext | null = null
@@ -32,15 +32,65 @@ export function setMuted(value: boolean) {
 /** Browsers only allow sound after a user gesture: call this from a click or key press */
 export function unlockSound() {
 	if (typeof AudioContext === 'undefined') return
+	const fresh = !audio
 	audio ??= new AudioContext()
 	if (audio.state === 'suspended') void audio.resume()
+	if (fresh) void loadRecordings(audio)
 }
 
 /** Plays one variant of the sound, picked by `seed` so a repeated moment doesn't always sound the same */
 export function playSound(kind: SoundKind, seed = 0) {
 	if (muted || !audio || audio.state !== 'running') return
 	const variants = SOUNDS[kind]
-	variants[Math.abs(Math.floor(seed)) % variants.length](audio, audio.currentTime + 0.01)
+	const start = audio.currentTime + 0.01
+	if (variants.length) variants[Math.abs(Math.floor(seed)) % variants.length](audio, start)
+	const recording = RECORDINGS[kind]
+	const buffer = recording && recordings.get(recording.file)
+	if (buffer) playRecording(audio, buffer, start, recording.volume)
+}
+
+// ── Recordings ──────────────────────────────────────────────────────────────
+// A few moments sound better with a real recording than synthesised (a crowd, applause, a
+// projector). They are optional files in `web/public/sounds/` (see docs/sounds.md): each one
+// plays under the moment's synthesised sound, and a missing file just leaves the synthesised one.
+
+const RECORDINGS: Partial<Record<SoundKind, { file: string; volume: number }>> = {
+	correct: { file: 'applause', volume: 0.55 },
+	end: { file: 'cheer', volume: 0.7 },
+	wrong: { file: 'aww', volume: 0.6 },
+	steal: { file: 'ooh', volume: 0.6 },
+	reel: { file: 'projector', volume: 0.5 },
+}
+/** Long enough for the moment; a long applause shouldn't run over the next one */
+const RECORDING_MAX_S = 3.5
+const recordings = new Map<string, AudioBuffer>()
+
+async function loadRecordings(a: AudioContext) {
+	const files = new Set(Object.values(RECORDINGS).map((recording) => recording!.file))
+	await Promise.all([...files].map(async (file) => {
+		try {
+			const response = await fetch(`${import.meta.env.BASE_URL}sounds/${file}.mp3`)
+			// Not added: the synthesised sound plays alone. A site answers a missing file with its page, as HTML.
+			if (!response.ok || response.headers.get('content-type')?.includes('text/html')) return
+			recordings.set(file, await a.decodeAudioData(await response.arrayBuffer()))
+		} catch {
+			// unreadable or offline: the synthesised sound plays alone
+		}
+	}))
+}
+
+function playRecording(a: AudioContext, buffer: AudioBuffer, start: number, volume: number) {
+	const source = a.createBufferSource()
+	const gain = a.createGain()
+	const length = Math.min(buffer.duration, RECORDING_MAX_S)
+	source.buffer = buffer
+	gain.gain.setValueAtTime(volume, start)
+	gain.gain.setValueAtTime(volume, start + Math.max(0, length - 0.6))
+	gain.gain.linearRampToValueAtTime(0.0001, start + length) // fades out rather than cutting
+	source.connect(gain)
+	out(a, gain, 0.15) // a recording has its own room; just a touch of ours
+	source.start(start)
+	source.stop(start + length + 0.05)
 }
 
 // ── Output chain ────────────────────────────────────────────────────────────
@@ -289,4 +339,6 @@ export const SOUNDS: Record<SoundKind, Sound[]> = {
 	pulse: [(a, t) => { drum(a, t, 70, 0.16, 0.45); drum(a, t + 0.13, 58, 0.2, 0.32) }],
 	// The last seconds
 	alarm: [(a, t) => voice(a, t, 1760, 0.1, { type: 'square', volume: 0.16, filter: 3500, reverb: 0.2 })],
+	// The countdown's projector: only a recording, when there is one; the ticks carry it otherwise
+	reel: [],
 }

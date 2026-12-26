@@ -81,6 +81,7 @@ Outside `eu-west-3`: the CloudFront certificate (in `us-east-1`) and the DNS rec
 | --- | --- | --- | --- |
 | TMDB API | Movie data and search | `functions/src/api.ts` (proxy), `web/src/api.ts` | `https://api.themoviedb.org/3`. The proxy only allows `TMDB_ALLOWED` paths. TMDB's terms require the notice that ends the README. |
 | TMDB images | Frames and posters | `web/src/api.ts` → `imageUrl` | `https://image.tmdb.org/t/p/` |
+| Sound recordings | Optional files in `web/public/sounds/`, played under the synthesised sounds | `web/src/sound.ts` (`RECORDINGS`) | CC0 or public domain only. The file list, the licence rule and each file's source are in [`docs/sounds.md`](sounds.md). None added yet. |
 | YouTube (no-cookie) | Trailers | `web/src/ui.ts` | `https://www.youtube-nocookie.com/embed/` |
 | Google Fonts | Bebas Neue, DM Sans | `web/index.html` | |
 
