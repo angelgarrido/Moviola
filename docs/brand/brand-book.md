@@ -41,7 +41,7 @@ Moviola es **el amigo que organiza la noche de cine**: sabe de películas pero n
 3. **Verbos de rodaje.** El juego dirige una película: se adivina, se coloca, se roba, se rebota, se dice acción.
 4. **Dice lo que pasa y lo que vale.** "Robo fallido de Los Cameos: −2." Sin rodeos ni adornos.
 5. **Nombra a los equipos.** Siempre por su nombre, nunca "equipo 2" ni "el jugador activo".
-6. **Humor en los nombres, claridad en las reglas.** La gracia va en los nombres de equipo, los sellos y los personajes. Las instrucciones y los errores no hacen chistes.
+6. **Humor en los nombres, claridad en las reglas.** La gracia va en los nombres de equipo, los titulares del cartel y los personajes. Las instrucciones y los errores no hacen chistes.
 
 ### El tono (cambia con el momento)
 
@@ -172,7 +172,7 @@ El verde y el rojo de significado no cuentan como colores de equipo: van siempre
 
 | Papel | Fuente | Uso |
 | --- | --- | --- |
-| Titulares | **Bebas Neue** | Nombre del equipo en turno, marcador, años, sellos, código de sala |
+| Titulares | **Bebas Neue** | Nombre del equipo en turno, marcador, años, titulares del cartel, código de sala |
 | Texto | **DM Sans** (400, 500, 700) | Todo lo demás |
 
 - Bebas Neue solo en mayúsculas, con algo de espaciado, y nunca en párrafos.
@@ -233,8 +233,8 @@ Están dibujados por código en `web/src/characters.ts`.
 ## 10. Movimiento
 
 1. **Todo movimiento cuenta algo:** quién juega, qué acaba de pasar o qué viene. Si no cuenta nada, sobra.
-2. **Entradas con rebote, salidas discretas.** Los sellos y la claqueta caen con peso; lo que se va, se desvanece.
-3. **Un protagonista cada vez.** El confeti, el sello y el salto del personaje no compiten: celebran lo mismo.
+2. **Entradas con rebote, salidas discretas.** El cartel y la claqueta caen con peso; lo que se va, se desvanece.
+3. **Un protagonista cada vez.** El confeti, el cartel y el salto del personaje no compiten: celebran lo mismo.
 4. **Rápido.** Entre 0,3 y 0,9 segundos. Solo el telón (1 s) y la cuenta atrás (1 s) se toman su tiempo, porque crean expectación.
 5. **Respeto.** Con "reducir movimiento" activado no hay animaciones y el juego se entiende igual.
 6. **El cartel cuenta la jugada.** Cada momento clave (acierto, fallo, robo, rebote, carta bien o mal colocada, final) sale en un cartel grande con el personaje del equipo, un titular y los puntos, legible a tres metros. Varios titulares por momento («¡Fallo!», «¡Corten!», «¡Frío, frío!»…), para que no se repita. Nunca tapa los botones.

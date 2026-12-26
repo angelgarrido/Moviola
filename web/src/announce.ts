@@ -1,7 +1,7 @@
 // What the announcer card says about the last change. A change can bring several effects (a fail,
 // its points and the rebound that follows); the card tells them as one moment, so the room reads
 // a single message instead of several competing ones.
-import type { Fx, Snapshot, Tone } from './types'
+import type { Fx, Snapshot, Team, Tone } from './types'
 
 export type AnnouncedKind = Exclude<Fx['kind'], 'score'>
 
@@ -11,6 +11,7 @@ export interface Announcement {
 	kind: AnnouncedKind
 	headline: string
 	detail: string
+	/** The team the card is about; at the end, the winner (none on a tie) */
 	team?: number
 	tone: Tone
 	/** Big enough for the full-screen flash: kept for a few moments so it keeps meaning something */
@@ -39,12 +40,16 @@ export function announce(s: Snapshot, effects: Fx[]): Announcement | null {
 	const kind = lead.kind as AnnouncedKind
 	const variants = HEADLINES[kind]
 	const headline = kind === 'steal' || kind === 'rebound' ? (lead.text ?? variants[0]) : variants[lead.id % variants.length]
-	return { id: lead.id, kind, headline, detail: detailOf(s, effects, lead), team: lead.team, tone: TONE[kind], big: BIG.has(kind) }
+	const team = kind === 'end' ? winnerOf(s)?.id : lead.team
+	return { id: lead.id, kind, headline, detail: detailOf(s, effects, lead), team, tone: TONE[kind], big: BIG.has(kind) }
 }
 
 function detailOf(s: Snapshot, effects: Fx[], lead: Fx): string {
 	const name = (id: number | undefined) => (id != null ? s.teams[id]?.name : undefined) ?? ''
-	if (lead.kind === 'end') return winnerOf(s)
+	if (lead.kind === 'end') {
+		const winner = winnerOf(s)
+		return winner ? `Gana ${winner.name}` : '¡Empate!'
+	}
 	if (lead.kind === 'steal') return `${name(lead.team)} roba a ${name(s.owner)}`
 	if (lead.kind === 'rebound') return `para ${name(lead.team)}`
 	const points = effects.filter((fx) => fx.kind === 'score' && fx.team === lead.team).map((fx) => fx.text ?? '')
@@ -54,9 +59,9 @@ function detailOf(s: Snapshot, effects: Fx[], lead: Fx): string {
 	return parts.filter(Boolean).join(' · ')
 }
 
-/** Same order as the end screen: points first, then the longer timeline */
-function winnerOf(s: Snapshot): string {
+/** Same order as the end screen: points first, then the longer timeline. Undefined on a tie. */
+function winnerOf(s: Snapshot): Team | undefined {
 	const [first, second] = [...s.teams].sort((a, b) => b.score - a.score || b.timeline.length - a.timeline.length)
 	const tie = second && first.score === second.score && first.timeline.length === second.timeline.length
-	return tie ? '¡Empate!' : `Gana ${first.name}`
+	return tie ? undefined : first
 }

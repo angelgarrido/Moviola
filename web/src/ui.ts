@@ -135,7 +135,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				${me ? `<span class="me" style="--c:${me.color}">${esc(me.name)}</span>` : ''}
 				<span>${round}Sala <b>${esc(s.room)}</b></span>
 				<span class="dot ${status}" title="${status === 'online' ? 'Conectado' : 'Sin conexión'}"></span>
-				${ctx.role === 'host' ? `<button class="ghost small" data-ui="sound" aria-pressed="${!isMuted()}">${isMuted() ? 'Activar sonido' : 'Silenciar'}</button>` : ''}
+				${ctx.role === 'host' ? `<button class="ghost small" data-ui="sound">${isMuted() ? 'Activar sonido' : 'Silenciar'}</button>` : ''}
 				${ctx.role === 'host' && 'requestFullscreen' in document.documentElement ? '<button class="ghost small" data-ui="fullscreen">Pantalla completa</button>' : ''}
 			</div>`)
 	}
@@ -160,8 +160,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const screen = $('screen')
 		const img = $('img')
 		const enteringGuess = s.phase === 'guess' && previous?.phase !== 'guess' && previous?.phase !== 'place'
-		if (s.phase === 'loading' || s.phase === 'pass') screen.classList.add('closed')
 		if (ctx.role === 'host' && s.phase === 'pass' && previous && previous.phase !== 'pass') playSound('clapper')
+		if (s.phase === 'loading' || s.phase === 'pass') screen.classList.add('closed')
 		else if (enteringGuess && MOTION && previous) void runLeader()
 		else if (!leaderRunning) screen.classList.remove('closed')
 
@@ -398,9 +398,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 
 	/** One big card for what just happened, so the whole room can follow from across the room */
 	function showAnnouncement(s: Snapshot, card: Announcement) {
-		const team = card.team != null ? s.teams[card.team] : undefined
-		const winner = card.kind === 'end' ? [...s.teams].sort((a, b) => b.score - a.score || b.timeline.length - a.timeline.length)[0] : undefined
-		const face = team ?? winner
+		const face = card.team != null ? s.teams[card.team] : undefined
 		const moodSet = card.tone === 'good' ? 'correct' : card.tone === 'bad' ? 'wrong' : card.kind === 'steal' ? 'stealing' : 'eager'
 		const color = face?.color ?? 'var(--amber)'
 		const box = $('announce')

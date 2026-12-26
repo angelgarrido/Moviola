@@ -50,11 +50,12 @@ describe('announcer card', () => {
 	})
 
 	it.each([
-		['the winner', [3, 7], 'Gana Equipo B'],
-		['a tie', [4, 4], '¡Empate!'],
-	])('the end of the game announces %s', (_, scores, detail) => {
+		['the winner', [3, 7], 'Gana Equipo B', 1],
+		['a tie', [4, 4], '¡Empate!', undefined],
+	])('the end of the game announces %s', (_, scores, detail, team) => {
 		const card = announce(snapshot(scores), [fx('end')])
 		expect(card).toMatchObject({ kind: 'end', big: true, detail })
+		expect(card!.team).toBe(team)
 	})
 
 	it('breaks a tie on points by the longer timeline, like the end screen', () => {
