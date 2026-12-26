@@ -64,6 +64,8 @@ interface Turn {
 	clock: Clock | null
 	/** The rebound team's or the thief's clock, with half the time to answer */
 	guest: Clock | null
+	/** The time to place the card on the timeline: the full time, or half for a line rebound */
+	placeClock: Clock | null
 	/** Puntos de película que el dueño del turno cobrará al colocar */
 	ownerPoints: number
 	busy: boolean
@@ -112,6 +114,7 @@ export interface SavedGame {
 	/** A clock's start time means nothing on a new page: only whether it was running */
 	clockRunning: boolean
 	guestRunning: boolean
+	placeRunning: boolean
 	pool: Movie[]
 	replays: Movie[]
 	seen: number[]
@@ -222,11 +225,12 @@ export class Game {
 
 	save(): SavedGame {
 		const current = this.current && structuredClone(this.current)
-		const { clock, guest } = this.current ?? { clock: null, guest: null }
+		const { clock, guest, placeClock } = this.current ?? { clock: null, guest: null, placeClock: null }
 		if (current?.clock && clock) current.clock = { ...current.clock, base: this.elapsed(clock), since: null }
 		if (current?.guest && guest) current.guest = { ...current.guest, base: this.elapsed(guest), since: null }
+		if (current?.placeClock && placeClock) current.placeClock = { ...current.placeClock, base: this.elapsed(placeClock), since: null }
 		return structuredClone({
-			version: SAVE_VERSION, snap: { ...this.snap, fx: undefined }, current, clockRunning: clock?.since != null, guestRunning: guest?.since != null,
+			version: SAVE_VERSION, snap: { ...this.snap, fx: undefined }, current, clockRunning: clock?.since != null, guestRunning: guest?.since != null, placeRunning: placeClock?.since != null,
 			pool: this.pool, replays: this.replays, seen: [...this.seen], decks: this.decks, fxId: this.fxId, frameId: this.frameId,
 		})
 	}
@@ -269,6 +273,7 @@ export class Game {
 				else this.leadIn(turn)
 			}
 			if (turn.guest && saved.guestRunning && guessing && this.snap.kind !== 'turn') this.startClock(turn, turn.guest)
+			if (turn.placeClock && saved.placeRunning && this.snap.phase === 'place') this.startClock(turn, turn.placeClock)
 		}
 		this.emit()
 		return true
@@ -373,7 +378,7 @@ export class Game {
 			// The poster brings its own 15 seconds; any other kind gets the time chosen in the lobby
 			const answerMs = (s.opts.answerTime ?? 0) * 1000
 			const clock = effect ? newClock(POSTER_MS, true) : answerMs ? newClock(answerMs, false) : null
-			this.current = { movie, clue, main, extra, pos: `${15 + r() * 70}% ${15 + r() * 70}%`, tries: 0, hintUsed: false, opened: false, sagaHit: false, clock, guest: null, ownerPoints: 0, busy: false, log: [] }
+			this.current = { movie, clue, main, extra, pos: `${15 + r() * 70}% ${15 + r() * 70}%`, tries: 0, hintUsed: false, opened: false, sagaHit: false, clock, guest: null, placeClock: null, ownerPoints: 0, busy: false, log: [] }
 		} catch (error) {
 			return this.fail(messageOf(error))
 		}
@@ -692,9 +697,10 @@ export class Game {
 			const before = this.elapsed(clock)
 			const due = clock.reveals ? Math.min(clock.total, (Math.floor(before / POSTER_STEP_MS) + 1) * POSTER_STEP_MS) : clock.total
 			await this.deps.sleep(due - before)
-			if (this.current !== turn || clock.run !== run || this.snap.phase !== 'guess') return
-			// A clock only counts while its team is the one answering
-			if ((clock === turn.clock) !== (this.snap.kind === 'turn')) return
+			const placing = clock === turn.placeClock
+			if (this.current !== turn || clock.run !== run || this.snap.phase !== (placing ? 'place' : 'guess')) return
+			// A guessing clock only counts while its team is the one answering
+			if (!placing && (clock === turn.clock) !== (this.snap.kind === 'turn')) return
 			// A typed title is being checked: let that answer land before time can run out
 			if (turn.busy) {
 				await this.deps.sleep(BUSY_RETRY_MS)
@@ -718,6 +724,7 @@ export class Game {
 	 */
 	private timeUp(turn: Turn, clock: Clock) {
 		this.stopClock(turn, clock)
+		if (clock === turn.placeClock) return this.skipPlace() // «No lo sé» on the timeline
 		if (clock.reveals) {
 			turn.opened = true
 			turn.hintUsed = true
@@ -745,7 +752,26 @@ export class Game {
 			: `Colocadla en vuestra línea de tiempo por año de estreno: +${POINTS.placed} si encaja, ${POINTS.misplaced} si no. «No lo sé» no resta.`
 		// The guessing is over, so the title can be said; the year is what the timeline is about
 		s.place = { msg: last?.text ?? '', tone: last?.tone ?? 'info', help, line: lineItems(s.teams[teamId].timeline), title: turn.movie.title }
+		this.startPlaceClock(turn, kind)
 		this.emit()
+	}
+
+	/** The time chosen for answering, or half for a line rebound; nothing with «Sin límite» */
+	private startPlaceClock(turn: Turn, kind: ActorKind) {
+		this.endPlaceClock(turn)
+		const ms = (this.snap.opts.answerTime ?? 0) * (kind === 'lineRebound' ? 500 : 1000)
+		if (!ms) return
+		turn.placeClock = { ...newClock(ms, false), ready: true }
+		this.startClock(turn, turn.placeClock)
+	}
+
+	private endPlaceClock(turn: Turn) {
+		if (turn.placeClock) {
+			turn.placeClock.since = null
+			turn.placeClock.run++
+		}
+		turn.placeClock = null
+		this.snap.timer = undefined
 	}
 
 	private aim(slot: number) {
@@ -759,6 +785,8 @@ export class Game {
 	private place(slot: number) {
 		const s = this.snap
 		const turn = this.current!
+		if (slot < 0 || slot > s.teams[s.actor].timeline.length) return
+		this.endPlaceClock(turn)
 		const team = s.teams[s.actor]
 		const year = turn.movie.year
 		const before = team.timeline[slot - 1]
@@ -786,6 +814,7 @@ export class Game {
 	private skipPlace() {
 		const s = this.snap
 		const team = s.teams[s.actor]
+		this.endPlaceClock(this.current!)
 		if (s.kind === 'turn') this.award(team, this.current!.ownerPoints) // the movie points are still earned
 		this.log(`${team.name} no la coloca.`, 'info')
 		this.missedLine(team.id)
@@ -806,6 +835,7 @@ export class Game {
 		const { movie, main, pos, log } = this.current!
 		s.phase = 'reveal'
 		s.place = undefined
+		s.timer = undefined
 		s.actor = s.owner
 		s.kind = 'turn'
 		s.clue = undefined

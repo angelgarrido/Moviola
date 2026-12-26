@@ -290,7 +290,7 @@ describe('voice mode: «¡Lo sé!» and a rival judges', () => {
 	it('with a single team there is no rival, so the team uncovers and judges itself', async () => {
 		const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
 		game.removeLastTeam() // a game starts with two teams
-		game.setOptions({ aloud: true, steal: false })
+		game.setOptions({ aloud: true, steal: false, answerTime: 0 }) // about judging, not the clock
 		await game.start()
 		const s = game.snap
 		expect(s.teams).toHaveLength(1)
@@ -712,7 +712,8 @@ describe('time to answer', () => {
 		const { game, s, clock } = await timedGame({ steal: false })
 		await game.command(0, { a: 'giveup' })
 		await clock.advance(15000)
-		expect([s.phase, s.actor, s.teams[1].score, s.timer]).toEqual(['place', 0, 0, undefined])
+		expect([s.phase, s.actor, s.teams[1].score]).toEqual(['place', 0, 0])
+		expect([s.timer?.total, s.timer?.running]).toEqual([30000, true]) // now the time to place
 	})
 
 	it('a thief gets half the time; running out fails the steal and the team in turn carries on where it was', async () => {
@@ -806,6 +807,57 @@ describe('the title once the guessing ends', () => {
 		const { game, snapshots } = await newGame({ steal: false })
 		await game.command(0, { a: 'giveup' }) // the rebound can still guess
 		expect(JSON.stringify(snapshots.at(-1))).not.toContain(`"${secret(game).title}"`)
+	})
+})
+
+describe('time to place', () => {
+	/** Guesses right at once (typing), so the test starts on the timeline with the clock fresh */
+	const placing = async (options: Partial<Options> = {}) => {
+		const clock = manualClock()
+		const game = await newGame({ answerTime: 30, steal: false, ...options }, 2, { sleep: clock.sleep, now: clock.now })
+		await game.game.command(0, rightGuess(game.game))
+		return { ...game, clock }
+	}
+
+	it('the placing team gets the chosen time', async () => {
+		const { s } = await placing()
+		expect([s.phase, s.timer?.total, s.timer?.running]).toEqual(['place', 30000, true])
+	})
+
+	it('when time runs out it is «No lo sé» on the timeline: the film points stay, and the line rebounds with half the time', async () => {
+		const { s, clock } = await placing()
+		await clock.advance(29999)
+		expect(s.actor).toBe(0)
+		await clock.advance(1)
+		expect([s.phase, s.actor, s.kind, s.teams[0].score]).toEqual(['place', 1, 'lineRebound', POINTS.clean])
+		expect([s.timer?.total, s.timer?.running]).toEqual([15000, true])
+	})
+
+	it('a line rebound that runs out of time moves on to the reveal, scoring nothing', async () => {
+		const { s, clock } = await placing()
+		await clock.advance(30000 + 15000)
+		expect([s.phase, s.teams[1].score, s.timer]).toEqual(['reveal', 0, undefined])
+	})
+
+	it('placing in time stops the clock for good', async () => {
+		const { game, s, clock } = await placing()
+		await clock.advance(10000)
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		await clock.advance(60000)
+		expect([s.phase, s.teams[0].score, s.timer]).toEqual(['reveal', POINTS.clean + POINTS.placed, undefined])
+	})
+
+	it('a thief places with the full time', async () => {
+		const clock = manualClock()
+		const { game, s } = await newGame({ answerTime: 20 }, 2, { sleep: clock.sleep, now: clock.now })
+		await game.command(1, { a: 'steal' })
+		await game.command(1, rightGuess(game))
+		expect([s.kind, s.timer?.total]).toEqual(['stealLine', 20000])
+	})
+
+	it('«Sin límite» leaves placing untimed', async () => {
+		const { s } = await placing({ answerTime: 0 })
+		expect([s.phase, s.timer]).toEqual(['place', undefined])
 	})
 })
 
