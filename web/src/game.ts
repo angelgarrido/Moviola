@@ -6,7 +6,8 @@ import { CLUE_KINDS, buildClue } from './clues'
 import { AVATARS, TEAM_COLORS, freshAvatar, funnyName } from './names'
 import type { ActorKind, Card, Clue, Command, Fx, LineItem, LogLine, Options, Snapshot, Team, Tmdb, Tone } from './types'
 
-export const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, rebound: 2, placed: 2, stealPenalty: -2 }
+/** «No lo sé» never costs anything: only a wrong answer or a wrong gap does, and a failed steal the most */
+export const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, rebound: 2, placed: 2, wrong: -1, misplaced: -1, stealPenalty: -3 }
 export const MAX_TEAMS = 6
 const TRIES_PER_TURN = 2
 /** Past this, a draw replays a played movie rather than keep the screen waiting on more pages */
@@ -200,11 +201,15 @@ export class Game {
 		if (s.phase === 'loading' && cmd.a === 'ready' && s.error) return this.startTurn() // reintento tras un error
 		if (s.phase === 'place' && cmd.a === 'aim' && teamId === s.actor) return this.aim(cmd.i)
 		if (s.phase === 'place' && cmd.a === 'slot' && teamId === s.actor) return this.place(cmd.i)
+		if (s.phase === 'place' && cmd.a === 'skip' && teamId === s.actor) return this.skipPlace()
 		if (s.phase !== 'guess' || !turn || !s.guess || turn.busy || s.guess.hinting) return
 
+		// Voice mode: the answering team never uncovers or judges its own answer; a rival does
+		if (cmd.a === 'uncover') return this.isRival(teamId) && s.guess.claimed && !s.guess.answer ? this.uncover() : undefined
+		if (cmd.a === 'judge') return this.isRival(teamId) && s.guess.answer ? this.judge(cmd.v) : undefined
 		if (cmd.a === 'steal') return this.steal(teamId)
 		if (teamId !== s.actor) return
-		const revealed = !!s.guess.answer
+		if (s.guess.claimed) return // after «¡Lo sé!» only the rival's verdict can follow
 		switch (cmd.a) {
 			case 'guess':
 				if (s.opts.aloud) return
@@ -215,10 +220,8 @@ export class Game {
 				return s.kind === 'turn' && s.guess.canHint ? this.hint() : undefined
 			case 'open':
 				return s.kind === 'turn' && s.guess.canOpen ? this.openFrame() : undefined
-			case 'show':
-				return s.opts.aloud && !revealed ? this.showAnswer() : undefined
-			case 'judge':
-				return revealed ? this.judge(cmd.v) : undefined
+			case 'know':
+				return s.opts.aloud ? this.claim() : undefined
 		}
 	}
 
@@ -277,13 +280,17 @@ export class Game {
 		this.toPlace(s.owner, 'turn')
 	}
 
-	/** Respuesta equivocada (con título) o «no lo sé» / «paso» (null) */
-	private async onWrong(guess: { id: number; title: string } | null) {
+	/**
+	 * A wrong answer: a typed title (`guess`), or one said aloud and judged wrong by a rival
+	 * (`judgedWrong`). With neither, it is «No lo sé» / «Paso», which costs nothing except for a thief.
+	 */
+	private async onWrong(guess: { id: number; title: string } | null, judgedWrong = false) {
 		const s = this.snap
 		const turn = this.current!
 		const actor = s.teams[s.actor]
 		const revealed = !!s.guess!.answer
-		this.fx('wrong', actor.id)
+		const answered = !!guess || judgedWrong
+		if (answered || s.kind === 'steal') this.fx('wrong', actor.id)
 
 		if (s.kind === 'steal') {
 			this.award(actor, POINTS.stealPenalty)
@@ -294,7 +301,8 @@ export class Game {
 			return this.emit()
 		}
 		if (s.kind === 'rebound') {
-			this.log(`${actor.name} tampoco la acierta.`, 'bad')
+			if (answered) this.award(actor, POINTS.wrong)
+			this.log(answered ? `${actor.name} tampoco la acierta: ${POINTS.wrong}.` : `${actor.name} pasa.`, answered ? 'bad' : 'info')
 			return this.toPlace(s.owner, 'turn')
 		}
 
@@ -302,7 +310,7 @@ export class Game {
 		if (guess && (await this.isSameSaga(guess.id))) turn.sagaHit = true
 		if (this.current !== turn) return
 		const outOfTries = !guess || revealed || turn.tries >= TRIES_PER_TURN
-		if (outOfTries) return this.ownerMisses(guess?.title, revealed)
+		if (outOfTries) return this.ownerMisses(guess?.title, revealed, answered)
 		this.setGuess(
 			turn.sagaHit
 				? `Casi: «${guess.title}» es de la misma saga. Punto de saga asegurado; queda un intento.`
@@ -312,13 +320,17 @@ export class Game {
 		this.emit()
 	}
 
-	private ownerMisses(title: string | undefined, revealed: boolean) {
+	/** `answered`: the team ran out by answering wrong (−1), not by saying «No lo sé» (0) */
+	private ownerMisses(title: string | undefined, revealed: boolean, answered: boolean) {
 		const s = this.snap
 		const turn = this.current!
 		const owner = s.teams[s.owner]
 		turn.ownerPoints = turn.sagaHit ? POINTS.saga : 0
-		const what = title ? `${owner.name} falla («${title}»)` : `${owner.name} no acierta la película`
-		this.log(turn.sagaHit ? `${what}, pero acierta la saga: +${POINTS.saga}.` : `${what}.`, turn.sagaHit ? 'good' : 'bad')
+		const what = title ? `${owner.name} falla («${title}»)` : answered ? `${owner.name} falla` : `${owner.name} no la sabe`
+		if (turn.sagaHit) this.log(`${what}, pero acierta la saga: +${POINTS.saga}.`, 'good')
+		else if (answered) this.log(`${what}: ${POINTS.wrong}.`, 'bad')
+		else this.log(`${what}.`, 'info')
+		if (answered && !turn.sagaHit) this.award(owner, POINTS.wrong)
 		if (!s.opts.rebound || s.teams.length < 2 || revealed) return this.toPlace(s.owner, 'turn')
 		const rebounder = s.teams[this.nextTeam(s.owner)]
 		this.setActor(rebounder.id, 'rebound')
@@ -409,26 +421,36 @@ export class Game {
 
 	// ── Voz alta ────────────────────────────────────────────────────────────────
 
-	private showAnswer() {
-		const { movie } = this.current!
-		this.snap.guess!.answer = { title: movie.title, saga: movie.saga?.name }
+	/** Any team but the one answering; with a single team there is nobody else, so it judges itself */
+	private isRival(teamId: number) {
+		return teamId !== this.snap.actor || this.snap.teams.length === 1
+	}
+
+	private claim() {
+		const s = this.snap
+		s.guess!.claimed = true
 		this.refreshFlags()
+		this.fx('know', s.actor)
 		this.emit()
 	}
 
-	private judge(verdict: 'right' | 'wrong' | 'saga' | 'rebound') {
+	private uncover() {
+		const s = this.snap
+		const { movie } = this.current!
+		s.guess!.answer = { title: movie.title, saga: movie.saga?.name }
+		this.fx('uncover', s.actor, movie.title) // the title is public from here on
+		this.emit()
+	}
+
+	private judge(verdict: 'right' | 'wrong' | 'saga') {
 		const s = this.snap
 		const turn = this.current!
 		if (verdict === 'right') return this.onCorrect()
-		if (s.kind === 'turn' && verdict === 'saga' && turn.movie.saga) turn.sagaHit = true
-		if (s.kind === 'turn' && verdict === 'rebound' && s.opts.rebound && s.teams.length > 1) {
-			const rebounder = s.teams[this.nextTeam(s.owner)]
-			this.log(`${s.teams[s.owner].name} no acierta la película.`, 'bad')
-			this.award(rebounder, POINTS.rebound)
-			this.log(`¡Rebote! ${rebounder.name} la adivina: +${POINTS.rebound}.`, 'good')
-			return this.toPlace(s.owner, 'turn')
+		if (verdict === 'saga' && s.kind === 'turn' && turn.movie.saga) {
+			turn.sagaHit = true
+			return this.onWrong(null) // the title is out, so this ends the guessing with the saga point
 		}
-		return this.onWrong(null)
+		return this.onWrong(null, true)
 	}
 
 	// ── Línea de tiempo ─────────────────────────────────────────────────────────
@@ -441,9 +463,9 @@ export class Game {
 		this.setActor(teamId, kind)
 		const last = this.current!.log.at(-1)
 		const help =
-			kind === 'stealLine' ? `Colocadla en vuestra línea: +${POINTS.placed} si encaja, ${POINTS.stealPenalty} si no.`
-			: kind === 'lineRebound' ? `Rebote de línea: si encaja en la vuestra, os la quedáis y +${POINTS.placed}.`
-			: `Colocadla en vuestra línea de tiempo por año de estreno: +${POINTS.placed} si encaja.`
+			kind === 'stealLine' ? `Colocadla en vuestra línea: +${POINTS.placed} si encaja, ${POINTS.stealPenalty} si no. «No lo sé» no resta.`
+			: kind === 'lineRebound' ? `Rebote de línea: si encaja en la vuestra, os la quedáis y +${POINTS.placed}. Fallar no resta.`
+			: `Colocadla en vuestra línea de tiempo por año de estreno: +${POINTS.placed} si encaja, ${POINTS.misplaced} si no. «No lo sé» no resta.`
 		s.place = { msg: last?.text ?? '', tone: last?.tone ?? 'info', help, line: lineItems(s.teams[teamId].timeline) }
 		this.emit()
 	}
@@ -468,8 +490,8 @@ export class Game {
 		if (fits) team.timeline.splice(slot, 0, toCard(turn.movie))
 
 		if (s.kind === 'turn') {
-			this.award(team, turn.ownerPoints + (fits ? POINTS.placed : 0))
-			this.log(fits ? `${team.name} la coloca bien: +${POINTS.placed} y se la queda.` : `${team.name} la coloca mal.`, fits ? 'good' : 'bad')
+			this.award(team, turn.ownerPoints + (fits ? POINTS.placed : POINTS.misplaced))
+			this.log(fits ? `${team.name} la coloca bien: +${POINTS.placed} y se la queda.` : `${team.name} la coloca mal: ${POINTS.misplaced}.`, fits ? 'good' : 'bad')
 		} else if (s.kind === 'stealLine') {
 			this.award(team, fits ? POINTS.placed : POINTS.stealPenalty)
 			this.log(fits ? `${team.name} la coloca bien: +${POINTS.placed}.` : `${team.name} la coloca mal: ${POINTS.stealPenalty}.`, fits ? 'good' : 'bad')
@@ -478,10 +500,25 @@ export class Game {
 			this.log(fits ? `Rebote de línea: ${team.name} se la queda, +${POINTS.placed}.` : `${team.name} tampoco acierta el hueco.`, fits ? 'good' : 'bad')
 		}
 		this.fx(fits ? 'placed' : 'misplaced', team.id)
+		if (fits) return this.reveal()
+		this.missedLine(team.id)
+	}
 
-		const canRebound = !fits && s.kind !== 'lineRebound' && s.opts.lineRebound && s.teams.length > 1
+	/** «No lo sé» on the timeline: no points for the gap, but the line rebounds as after a wrong one */
+	private skipPlace() {
+		const s = this.snap
+		const team = s.teams[s.actor]
+		if (s.kind === 'turn') this.award(team, this.current!.ownerPoints) // the movie points are still earned
+		this.log(`${team.name} no la coloca.`, 'info')
+		this.missedLine(team.id)
+	}
+
+	/** The card didn't go in: the next team may try it on its own line, once */
+	private missedLine(teamId: number) {
+		const s = this.snap
+		const canRebound = s.kind !== 'lineRebound' && s.opts.lineRebound && s.teams.length > 1
 		if (!canRebound) return this.reveal()
-		const rebounder = this.nextTeam(team.id)
+		const rebounder = this.nextTeam(teamId)
 		this.fx('rebound', rebounder, '¡Rebote!')
 		this.toPlace(rebounder, 'lineRebound')
 	}
@@ -623,7 +660,7 @@ export class Game {
 		const s = this.snap
 		const turn = this.current!
 		const g = s.guess!
-		const ownersMove = s.kind === 'turn' && !g.hinting && !g.answer
+		const ownersMove = s.kind === 'turn' && !g.hinting && !g.answer && !g.claimed
 		g.canHint = ownersMove && !turn.hintUsed && (!!turn.clue || s.opts.trailer || turn.extra.length > 0 || s.opts.zoom)
 		g.canOpen = ownersMove && (!!turn.clue || s.opts.zoom) && !turn.opened && !turn.hintUsed
 		g.stealable = ownersMove && s.opts.steal && s.teams.length > 1

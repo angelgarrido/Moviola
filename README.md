@@ -65,7 +65,8 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
 
 ## Reglas
 
-- La respuesta se dice en voz alta por defecto y el grupo valida; escribir el título es la alternativa.
+- La respuesta se dice en voz alta por defecto; escribir el título es la alternativa. En voz alta, el equipo que lo sabe pulsa «¡Lo sé!» y lo dice; después un rival pulsa «Destapar», el título sale en la pantalla y ese rival decide si acertó. Nadie juzga su propia respuesta. Si ningún rival tiene mando, los botones salen en la pantalla.
+- «No lo sé» nunca resta. Fallar sí: −1 al fallar la película (escribiendo, solo si fallan los dos intentos), −1 al colocar en un hueco equivocado y −3 en un robo fallido.
 
 - Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
 - Pruebas: además del fotograma, el turno puede ser de póster oculto, reparto, eslogan o sinopsis. En la sala de espera se elige cuáles entran y en cada turno sale una al azar. Valen lo mismo: 3 puntos sin ayuda, 2 con «Más pista» y 1 con «Última pista». Si la película no tiene material para una prueba, sale otra o el fotograma.
@@ -73,10 +74,10 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
   - Reparto: primero tres secundarios, después dos más y al final el protagonista.
   - Eslogan: la frase del cartel; después los géneros y el protagonista.
   - Sinopsis: la primera frase; después entera, y al final los géneros y el protagonista. El título se tapa en los textos.
-- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
-- Rebote de película: si el equipo falla, el siguiente tiene un intento por 2 puntos.
-- Rebote de línea: si la coloca mal, el siguiente puede colocarla en la suya (+2 y se la queda).
-- Robo: mientras otro equipo adivina, cualquiera puede pulsar ¡Robo! (2 por equipo y partida). Si acierta se lleva los puntos de la película y la coloca en su línea; cada fallo, de película o de línea, le resta 2. Durante un robo siguen valiendo los rebotes.
+- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas; −1 si el hueco es otro; «No lo sé» no suma ni resta. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
+- Rebote de película: si el equipo dice «No lo sé» o falla escribiendo, el siguiente tiene un intento por 2 puntos; fallarlo resta 1. Con el título ya destapado no hay rebote.
+- Rebote de línea: si la coloca mal o dice «No lo sé», el siguiente puede colocarla en la suya (+2 y se la queda; fallar no resta).
+- Robo: mientras otro equipo adivina, cualquiera puede pulsar ¡Robo! (2 por equipo y partida). Si acierta se lleva los puntos de la película y la coloca en su línea; cada fallo, de película o de línea, le resta 3. Durante un robo siguen valiendo los rebotes.
 - Películas: cada categoría saca las suyas de las más votadas en TMDB, a elegir entre «Muy conocidas» (unas 300), «Conocidas» (unas 1.000, por defecto) y «Para cinéfilos» (unas 3.000).
 - Sin repeticiones: la pantalla recuerda las películas ya jugadas y no las repite mientras queden otras en las categorías elegidas. «Olvidar películas jugadas», en la sala de espera, empieza de cero. Las listas de películas de TMDB también se guardan en la pantalla durante 30 días, así que repetir categorías apenas hace peticiones.
 

@@ -7,7 +7,7 @@ import { CATEGORIES } from './categories'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
 import { CLUE_KINDS } from './clues'
 import { MOTION, confetti, replay } from './fx'
-import { type Game, MAX_TEAMS } from './game'
+import { type Game, MAX_TEAMS, POINTS } from './game'
 import type { ChannelStatus } from './realtime'
 import { isMuted, playSound, setMuted, unlockSound } from './sound'
 import type { Clue, ClueKind, Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
@@ -232,13 +232,37 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (!s.guess?.stealable) return ''
 		return s.teams
 			.filter((team) => team.id !== s.actor && team.steals > 0 && mine(team))
-			.map((team) => `<button class="steal" data-act="steal" data-team="${team.id}" style="--c:${team.color}"><b>¡Robo!</b><small>${ctx.role === 'host' ? `${esc(team.name)} · ` : ''}${team.steals === 1 ? 'queda 1' : `quedan ${team.steals}`}</small></button>`)
+			.map((team) => `<button class="steal" data-act="steal" data-team="${team.id}" style="--c:${team.color}"><b>¡Robo!</b><small>${ctx.role === 'host' ? `${esc(team.name)} · ` : ''}${team.steals === 1 ? 'queda 1' : `quedan ${team.steals}`} · ${POINTS.stealPenalty} si falláis</small></button>`)
 			.join('')
+	}
+
+	/** The rival this device judges for: a phone's own team, or on the TV a rival without a phone. Alone, the team itself. */
+	function judgeTeam(s: Snapshot): Team | undefined {
+		const rivals = s.teams.length === 1 ? s.teams : s.teams.filter((team) => team.id !== s.actor)
+		return rivals.find((team) => mine(team))
+	}
+
+	/** Voice mode after «¡Lo sé!»: the same on every device, with the buttons only where a rival can use them */
+	function claimedHtml(s: Snapshot) {
+		const g = s.guess!
+		const actor = s.teams[s.actor]
+		const judge = judgeTeam(s)
+		const who = `<b style="color:${actor.color}">${esc(actor.name)}</b>`
+		if (!g.answer) {
+			return `<p class="status">¡${who} lo sabe! Que lo diga en voz alta.</p>
+				${judge ? actButton(judge.id, 'uncover', 'Destapar', 'primary wide') : '<p class="muted">Cuando lo hayan dicho, un rival destapa la respuesta.</p>'}`
+		}
+		const sagaButton = s.kind === 'turn' && g.answer.saga && judge ? actButton(judge.id, 'judge', 'Solo la saga', 'ghost', 'data-v="saga"') : ''
+		return `<p class="answer">${esc(g.answer.title)}</p>${g.answer.saga ? `<p class="muted">Saga: ${esc(g.answer.saga)}</p>` : ''}
+			${judge
+				? `<p>¿Lo ha dicho bien ${who}?</p><div class="row">${actButton(judge.id, 'judge', 'Acertó', 'primary', 'data-v="right"')}${sagaButton}${actButton(judge.id, 'judge', 'Falló', 'ghost', 'data-v="wrong"')}</div>`
+				: `<p class="muted">Un rival decide si ${who} lo ha dicho bien.</p>`}`
 	}
 
 	function guessHtml(s: Snapshot) {
 		const g = s.guess!
 		const actor = s.teams[s.actor]
+		if (s.opts.aloud && g.claimed) return `${claimedHtml(s)}<p class="msg" id="msg"></p>`
 		const steals = stealButtons(s)
 		if (!mine(actor)) {
 			const where = actor.pads && ctx.role !== 'pad' ? ' desde su mando' : ''
@@ -246,21 +270,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		}
 		const t = actor.id
 		const busy = g.hinting ? 'disabled' : ''
-		let body: string
-		if (!s.opts.aloud) {
-			body = `<label>¿Qué película es?<input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista" data-team="${t}" ${busy}></label><ul class="sugg" id="sugg"></ul>`
-		} else if (!g.answer) {
-			body = `<p>Decid el título en voz alta y después comprobad la respuesta.</p>${actButton(t, 'show', 'Ver respuesta', 'primary wide', busy)}`
-		} else {
-			const first = s.kind === 'turn'
-			const next = s.teams[(s.owner + 1) % s.teams.length]
-			body = `<p class="answer">${esc(g.answer.title)}</p>${g.answer.saga ? `<p class="muted">Saga: ${esc(g.answer.saga)}</p>` : ''}
-				<div class="row">${actButton(t, 'judge', 'Acertó', 'primary', 'data-v="right"')}
-				${first && g.answer.saga ? actButton(t, 'judge', 'Solo la saga', 'ghost', 'data-v="saga"') : ''}
-				${first && s.opts.rebound && s.teams.length > 1 ? actButton(t, 'judge', `La acierta ${esc(next.name)}`, 'ghost', 'data-v="rebound"') : ''}
-				${actButton(t, 'judge', 'Falló', 'ghost', 'data-v="wrong"')}</div>`
-		}
-		const helps = `${g.canOpen ? actButton(t, 'open', s.clue ? 'Más pista' : 'Abrir plano') : ''}${g.canHint ? actButton(t, 'hint', s.clue ? 'Última pista' : '¡A la moviola!') : ''}${g.answer ? '' : actButton(t, 'giveup', s.kind === 'turn' ? 'No lo sé' : 'Paso', 'ghost', busy)}`
+		const body = s.opts.aloud
+			? `<p>Si lo sabéis, pulsad y decidlo en voz alta.</p>${actButton(t, 'know', '¡Lo sé!', 'primary wide', busy)}`
+			: `<label>¿Qué película es?<input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista" data-team="${t}" ${busy}></label><ul class="sugg" id="sugg"></ul>`
+		const helps = `${g.canOpen ? actButton(t, 'open', s.clue ? 'Más pista' : 'Abrir plano') : ''}${g.canHint ? actButton(t, 'hint', s.clue ? 'Última pista' : '¡A la moviola!') : ''}${actButton(t, 'giveup', s.kind === 'turn' ? 'No lo sé' : 'Paso', 'ghost', busy)}`
 		return `${body}<p class="msg" id="msg"></p><div class="row">${helps}</div>${steals ? `<div class="steals">${steals}</div>` : ''}`
 	}
 
@@ -287,7 +300,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		return `<p class="${p.tone}">${esc(p.msg)}</p>
 			<p class="muted">${esc(p.help)}</p>
 			<div class="strip" style="--c:${actor.color}">${line}</div>
-			${confirm}`
+			${confirm}
+			<div class="row">${actButton(actor.id, 'skip', 'No lo sé', 'ghost')}</div>`
 	}
 
 	function revealHtml(s: Snapshot) {

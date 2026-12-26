@@ -3,10 +3,10 @@ import { defineConfig } from 'vitest/config'
 /**
  * One coverage floor for statements, branches, functions and lines alike (same approach as
  * `today`): per-metric or per-file thresholds churn on every refactor.
- * Measured 2026-12-26: statements 93.4%, branches 85.7%, functions 91.0%, lines 93.4%.
+ * Measured 2026-12-26: statements 94.4%, branches 89.3%, functions 92.8%, lines 94.4%.
  * Raise it as tests are added; never lower it to make a change pass.
  */
-const COVERAGE_FLOOR = 80
+const COVERAGE_FLOOR = 85
 
 export default defineConfig({
 	test: {
