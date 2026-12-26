@@ -9,6 +9,7 @@ function fakeEnv(overrides: Partial<ReloadEnv> = {}) {
 		deleteCache: async (key) => { deleted.push(key) },
 		workers: async () => [{ unregister: async () => { unregistered.push('a') } }, { unregister: async () => { unregistered.push('b') } }],
 		refetch: vi.fn(async () => {}),
+		loaded: () => ['/assets/index-abc.js', '/logo.svg', '/sounds/clapper.mp3'],
 		path: '/',
 		search: '',
 		now: () => 1234,
@@ -24,7 +25,8 @@ describe('reloadLatest', () => {
 		await reloadLatest(env)
 		expect(deleted).toEqual(['assets-v1', 'pages'])
 		expect(unregistered).toEqual(['a', 'b'])
-		expect(env.refetch).toHaveBeenCalledWith('/')
+		// The page itself and every file it had loaded, each fetched again past the browser's cache
+		expect((env.refetch as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => url)).toEqual(['/', '/assets/index-abc.js', '/logo.svg', '/sounds/clapper.mp3'])
 		expect(env.go).toHaveBeenCalledTimes(1)
 		expect(env.go).toHaveBeenCalledWith('/?v=1234')
 	})
@@ -37,6 +39,27 @@ describe('reloadLatest', () => {
 	] as [string, Partial<ReloadEnv>][])('still reloads when %s fails', async (_what, broken) => {
 		const { env } = fakeEnv(broken)
 		await reloadLatest(env)
+		expect(env.go).toHaveBeenCalledWith('/?v=1234')
+	})
+
+	it('refetches each file once, and a file that fails does not stop the others', async () => {
+		const asked: string[] = []
+		const { env } = fakeEnv({
+			loaded: () => ['/logo.svg', '/logo.svg', '/', '/gone.png', '/favicon.svg'],
+			refetch: async (url) => {
+				asked.push(url)
+				if (url === '/gone.png') throw new Error('404')
+			},
+		})
+		await reloadLatest(env)
+		expect(asked).toEqual(['/', '/logo.svg', '/gone.png', '/favicon.svg'])
+		expect(env.go).toHaveBeenCalledWith('/?v=1234')
+	})
+
+	it('still reloads when the list of loaded files cannot be read', async () => {
+		const { env } = fakeEnv({ loaded: () => { throw new Error('no performance api') } })
+		await reloadLatest(env)
+		expect(env.refetch).toHaveBeenCalledWith('/')
 		expect(env.go).toHaveBeenCalledWith('/?v=1234')
 	})
 

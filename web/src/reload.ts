@@ -6,8 +6,10 @@ export interface ReloadEnv {
 	cacheKeys: () => Promise<string[]>
 	deleteCache: (key: string) => Promise<unknown>
 	workers: () => Promise<{ unregister: () => Promise<unknown> }[]>
-	/** Fetches the page again from the network, replacing the browser's stored copy */
+	/** Fetches a file again from the network, replacing the browser's stored copy */
 	refetch: (path: string) => Promise<unknown>
+	/** Addresses of the files this page has loaded from its own site (scripts, styles, images, sounds) */
+	loaded: () => string[]
 	path: string
 	/** The page's current query string, kept across the reload (demo mode lives there) */
 	search: string
@@ -31,7 +33,11 @@ export async function reloadLatest(env: ReloadEnv) {
 	await attempt(async () => {
 		for (const worker of await env.workers()) await attempt(() => worker.unregister())
 	})
-	await attempt(() => env.refetch(env.path))
+	// The page first, then everything it had loaded: the files without a hash in their name (the logo,
+	// the sounds) keep their address across deploys, so only a fresh fetch replaces the stored copy
+	let files: string[] = []
+	await attempt(async () => { files = env.loaded() })
+	for (const file of new Set([env.path, ...files])) await attempt(() => env.refetch(file))
 	// A new query string is a new address, so even a browser that ignored all of the above asks again
 	const query = new URLSearchParams(env.search)
 	query.set('v', String(env.now()))
@@ -45,6 +51,7 @@ export function browserReloadEnv(): ReloadEnv {
 		deleteCache: (key) => caches.delete(key),
 		workers: async () => [...(await navigator.serviceWorker.getRegistrations())],
 		refetch: (path) => fetch(path, { cache: 'reload' }),
+		loaded: () => performance.getEntriesByType('resource').map((entry) => new URL(entry.name)).filter((url) => url.origin === location.origin).map((url) => url.pathname + url.search),
 		path: location.pathname,
 		search: location.search,
 		now: () => Date.now(),
