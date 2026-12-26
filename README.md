@@ -73,7 +73,7 @@ Logo, colores, tipografía, personajes y tono de voz: [`docs/brand/brand-book.md
   - Reparto: primero tres secundarios, después dos más y al final el protagonista.
   - Eslogan: la frase del cartel; después los géneros y el protagonista.
   - Sinopsis: la primera frase; después entera, y al final los géneros y el protagonista. El título se tapa en los textos.
-- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas.
+- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas. En el móvil se toca un hueco para elegirlo, la pantalla lo enseña a todos para que se pueda discutir y «Colocar aquí» lo confirma.
 - Rebote de película: si el equipo falla, el siguiente tiene un intento por 2 puntos.
 - Rebote de línea: si la coloca mal, el siguiente puede colocarla en la suya (+2 y se la queda).
 - Robo: mientras otro equipo adivina, cualquiera puede pulsar ¡Robo! (2 por equipo y partida). Si acierta se lleva los puntos de la película y la coloca en su línea; cada fallo, de película o de línea, le resta 2. Durante un robo siguen valiendo los rebotes.
