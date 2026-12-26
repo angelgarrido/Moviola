@@ -25,7 +25,7 @@ async function newGame(options: Partial<Options> = {}, teams = 2, deps: Partial<
 	const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(7), played: new Set(), onChange: (s) => snapshots.push(s), ...deps }, 'TEST1')
 	while (game.snap.teams.length < teams) game.addTeam()
 	// The frame is the clue unless a test asks for another: these tests are about the turn rules
-	game.setOptions({ rounds: 3, aloud: false, clues: ['frame'], ...options })
+	game.setOptions({ rounds: 3, aloud: false, clues: ['frame'], answerTime: 0, ...options })
 	await game.start()
 	return { game, snapshots, s: game.snap }
 }
@@ -474,9 +474,8 @@ describe('timed hidden poster', () => {
 		const { s, clock } = await timed({ steal: false })
 		await clock.advance(15000)
 		expect([s.phase, s.actor, s.kind, s.teams[0].score]).toEqual(['guess', 1, 'rebound', 0])
-		expect([s.timer?.running, s.timer?.elapsed, s.guess?.worth]).toEqual([false, 15000, POINTS.rebound])
-		await clock.advance(30000) // the clock is over: nothing else happens
-		expect([s.phase, s.actor]).toEqual(['guess', 1])
+		expect([s.unveil?.running, s.unveil?.elapsed, s.guess?.worth]).toEqual([false, 15000, POINTS.rebound])
+		expect(s.timer).toBeUndefined() // «Sin límite»: the rebound has no clock of its own
 	})
 
 	it('«¡Lo sé!» stops the clock and locks what the answer is worth', async () => {
@@ -507,9 +506,9 @@ describe('timed hidden poster', () => {
 		const { game, s, clock } = await timed()
 		await clock.advance(2000)
 		await game.command(1, { a: 'steal' })
-		expect([s.kind, s.timer?.running, s.guess?.worth]).toEqual(['steal', false, 3])
+		expect([s.kind, s.unveil?.running, s.guess?.worth]).toEqual(['steal', false, 3])
 		await clock.advance(20000)
-		expect([s.kind, s.actor]).toEqual(['steal', 1])
+		expect([s.kind, s.actor]).toEqual(['steal', 1]) // «Sin límite»: the thief has no clock
 		await game.command(1, wrongGuess(game))
 		expect([s.kind, s.actor, s.timer?.running, s.timer?.elapsed]).toEqual(['turn', 0, true, 2000])
 		await clock.advance(3000)
@@ -612,6 +611,26 @@ describe('keeping the game when the screen reloads', () => {
 		expect([s.guess?.hinting, s.guess?.worth, s.guess?.canHint]).toEqual([false, POINTS.hinted, false])
 	})
 
+	it('a reload during the moviola ends it and starts the clock again', async () => {
+		const clock = manualClock()
+		const { game } = await newGame({ answerTime: 30, zoom: true, steal: false }, 2, { sleep: clock.sleep, now: clock.now })
+		await clock.advance(POSTER_LEAD_MS + 5000)
+		void game.command(0, { a: 'hint' })
+		await clock.advance(0)
+		const later = manualClock()
+		const { s } = await reload(game, { sleep: later.sleep, now: later.now })
+		expect([s.guess?.hinting, s.timer?.running, s.timer?.elapsed]).toEqual([false, true, 5000])
+		await later.advance(25000)
+		expect(s.kind).toBe('rebound')
+	})
+
+	it('refuses a save from before the time limits, whose clocks lack their length', async () => {
+		const { game } = await newGame({ steal: false })
+		const old = { ...JSON.parse(JSON.stringify(game.save())), version: 1 }
+		const fresh = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(3), played: new Set(), onChange: () => {} }, 'TEST1')
+		expect(await fresh.restore(old)).toBe(false)
+	})
+
 	it('a running poster clock carries on from where it was', async () => {
 		const clock = manualClock()
 		const { game } = await newGame({ clues: ['poster'] }, 2, { sleep: clock.sleep, now: clock.now })
@@ -656,6 +675,117 @@ describe('keeping the game when the screen reloads', () => {
 		const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(3), played: new Set(), onChange: () => {} }, 'TEST1')
 		expect(await game.restore(saved)).toBe(false)
 		expect(game.snap.phase).toBe('lobby')
+	})
+})
+
+describe('time to answer', () => {
+	const timedGame = async (options: Partial<Options> = {}) => {
+		const clock = manualClock()
+		const game = await newGame({ answerTime: 30, ...options }, 2, { sleep: clock.sleep, now: clock.now })
+		await clock.advance(POSTER_LEAD_MS) // the curtain and countdown
+		return { ...game, clock }
+	}
+
+	it('gives the team in turn the chosen time, after the curtain', async () => {
+		const clock = manualClock()
+		const { s } = await newGame({ answerTime: 30 }, 2, { sleep: clock.sleep, now: clock.now })
+		expect([s.timer?.running, s.timer?.total]).toEqual([false, 30000])
+		await clock.advance(POSTER_LEAD_MS)
+		expect([s.timer?.running, s.timer?.total, s.guess?.worth]).toEqual([true, 30000, 3])
+	})
+
+	it.each([[20], [45]])('takes %i seconds when chosen', async (seconds) => {
+		const { s } = await timedGame({ answerTime: seconds })
+		expect(s.timer?.total).toBe(seconds * 1000)
+	})
+
+	it('when time runs out it is «No lo sé», and the rebound gets half the time', async () => {
+		const { s, clock } = await timedGame({ steal: false })
+		await clock.advance(29999)
+		expect([s.kind, s.actor]).toEqual(['turn', 0])
+		await clock.advance(1)
+		expect([s.phase, s.kind, s.actor, s.teams[0].score]).toEqual(['guess', 'rebound', 1, 0])
+		expect([s.timer?.running, s.timer?.total, s.timer?.elapsed]).toEqual([true, 15000, 0])
+	})
+
+	it('a rebound that runs out of time is «Paso»: no points, and the team in turn places', async () => {
+		const { game, s, clock } = await timedGame({ steal: false })
+		await game.command(0, { a: 'giveup' })
+		await clock.advance(15000)
+		expect([s.phase, s.actor, s.teams[1].score, s.timer]).toEqual(['place', 0, 0, undefined])
+	})
+
+	it('a thief gets half the time; running out fails the steal and the team in turn carries on where it was', async () => {
+		const { game, s, clock } = await timedGame()
+		await clock.advance(8000)
+		await game.command(1, { a: 'steal' })
+		expect([s.kind, s.timer?.total, s.timer?.running]).toEqual(['steal', 15000, true])
+		await clock.advance(15000)
+		expect([s.kind, s.actor, s.teams[1].score]).toEqual(['turn', 0, POINTS.stealPenalty])
+		expect([s.timer?.total, s.timer?.elapsed, s.timer?.running]).toEqual([30000, 8000, true])
+	})
+
+	it('the moviola pauses the clock while it plays', async () => {
+		const clock = manualClock()
+		const { game, s } = await newGame({ answerTime: 30, trailer: false, steal: false }, 2, { sleep: clock.sleep, now: clock.now })
+		await clock.advance(POSTER_LEAD_MS + 10000)
+		const hint = game.command(0, { a: 'hint' })
+		await clock.advance(0)
+		expect([s.guess?.hinting, s.timer?.running, s.timer?.elapsed]).toEqual([true, false, 10000])
+		await clock.advance(20000) // more than the frames of the moviola take
+		await hint
+		expect([s.guess?.hinting, s.timer?.running]).toEqual([false, true])
+		expect(s.timer!.elapsed).toBe(10000)
+		expect([s.kind, s.actor]).toEqual(['turn', 0])
+	})
+
+	it('«¡Lo sé!» stops the clock, for the team in turn and for a rebound', async () => {
+		const { game, s, clock } = await timedGame({ aloud: true, steal: false })
+		await game.command(0, { a: 'giveup' })
+		await game.command(1, { a: 'know' })
+		await clock.advance(60000)
+		expect([s.kind, s.actor, s.guess?.claimed, s.timer?.running]).toEqual(['rebound', 1, true, false])
+	})
+
+	it('typing: «¡Para!» can\'t freeze a plain deadline, only the hidden poster', async () => {
+		const { game, s, clock } = await timedGame({ steal: false })
+		await game.command(0, { a: 'know' })
+		expect(s.timer?.running).toBe(true)
+		await clock.advance(30000)
+		expect(s.kind).toBe('rebound')
+	})
+
+	it('a moviola asked for during the curtain keeps the clock stopped until it ends', async () => {
+		const clock = manualClock()
+		const { game, s } = await newGame({ answerTime: 30, zoom: true, steal: false }, 2, { sleep: clock.sleep, now: clock.now })
+		const hint = game.command(0, { a: 'hint' })
+		await clock.advance(POSTER_LEAD_MS + 1)
+		expect([s.guess?.hinting, s.timer?.running]).toEqual([true, false])
+		await clock.advance(20000)
+		await hint
+		expect([s.guess?.hinting, s.timer?.running, s.timer?.elapsed]).toEqual([false, true, 0])
+	})
+
+	it('a steal that lands after the time was up, before its late tick, still ends the turn once the thief is done', async () => {
+		const { game, s, clock } = await timedGame()
+		clock.jump(30000) // time is up, but the tick hasn't run yet
+		await game.command(1, { a: 'steal' })
+		await clock.advance(15000) // the thief runs out too
+		expect([s.kind, s.actor, s.teams[1].score]).toEqual(['rebound', 1, POINTS.stealPenalty])
+	})
+
+	it('«Sin límite» leaves the frame untimed, while the hidden poster keeps its 15 seconds', async () => {
+		const { s } = await timedGame({ answerTime: 0 })
+		expect(s.timer).toBeUndefined()
+		const poster = await timedGame({ answerTime: 0, clues: ['poster'] })
+		expect(poster.s.timer?.total).toBe(15000)
+	})
+
+	it('after the hidden poster runs out, the rebound gets half the chosen time and still sees the whole poster', async () => {
+		const { s, clock } = await timedGame({ clues: ['poster'], steal: false })
+		await clock.advance(15000)
+		expect([s.kind, s.timer?.total, s.timer?.running]).toEqual(['rebound', 15000, true])
+		expect([s.unveil?.elapsed, s.unveil?.running]).toEqual([15000, false])
 	})
 })
 
