@@ -9,6 +9,8 @@ import type { ActorKind, Card, Clue, Command, Fx, LineItem, LogLine, Options, Sn
 export const POINTS = { clean: 3, opened: 2, hinted: 1, saga: 1, rebound: 2, placed: 2, stealPenalty: -2 }
 export const MAX_TEAMS = 6
 const TRIES_PER_TURN = 2
+/** Past this, a draw replays a played movie rather than keep the screen waiting on more pages */
+const REFILLS_PER_DRAW = 5
 const HINT_FRAME_MS = 1000
 const TRAILER_MS = 6200
 
@@ -16,7 +18,16 @@ export interface Deps {
 	tmdb: Tmdb
 	sleep: (ms: number) => Promise<void>
 	random: () => number
+	/** Movies already played on this screen, in this game or earlier ones. A `Set` will do. */
+	played: PlayedMovies
 	onChange: (snapshot: Snapshot) => void
+}
+
+export interface PlayedMovies {
+	has(id: number): boolean
+	add(id: number): void
+	clear(): void
+	readonly size: number
 }
 
 interface Movie extends Card {
@@ -58,13 +69,15 @@ export const norm = (text: string | undefined) =>
 export const defaultOptions = (): Options => ({
 	// En voz alta por defecto: es un juego de grupo, no de teclear cada uno en su móvil
 	cats: [0], clues: CLUE_KINDS.map((kind) => kind.id), rounds: 8, zoom: false, aloud: true, trailer: false,
-	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2,
+	rebound: true, lineRebound: true, steal: true, stealsPerTeam: 2, depth: 50,
 })
 
 export class Game {
 	readonly snap: Snapshot
 	private current: Turn | null = null
 	private pool: Movie[] = []
+	/** Movies played in earlier games, kept apart so they only come back once nothing else is left */
+	private replays: Movie[] = []
 	private seen = new Set<number>()
 	private decks: CategoryDeck[] = []
 	private fxId = 0
@@ -129,6 +142,15 @@ export class Game {
 		if (changed) this.emit()
 	}
 
+	get playedCount() {
+		return this.deps.played.size
+	}
+
+	forgetPlayed() {
+		this.deps.played.clear()
+		this.emit()
+	}
+
 	/** Corrección manual del marcador desde la pantalla */
 	adjustScore(id: number, delta: number) {
 		const team = this.snap.teams[id]
@@ -143,6 +165,7 @@ export class Game {
 		if (s.phase !== 'lobby' && s.phase !== 'end') return
 		if (!s.opts.cats.length) return this.fail('Elige al menos una categoría.')
 		this.pool = []
+		this.replays = []
 		this.seen.clear()
 		this.decks = s.opts.cats.map((i) => ({ params: CATEGORIES[i].params, minVotes: CATEGORIES[i].minVotes ?? 800 }))
 		for (const team of s.teams) Object.assign(team, { score: 0, steals: s.opts.stealsPerTeam, timeline: [] })
@@ -445,7 +468,7 @@ export class Game {
 			if (fits) this.award(team, POINTS.placed)
 			this.log(fits ? `Rebote de línea: ${team.name} se la queda, +${POINTS.placed}.` : `${team.name} tampoco acierta el hueco.`, fits ? 'good' : 'bad')
 		}
-		this.fx(fits ? 'correct' : 'wrong', team.id)
+		this.fx(fits ? 'placed' : 'misplaced', team.id)
 
 		const canRebound = !fits && s.kind !== 'lineRebound' && s.opts.lineRebound && s.teams.length > 1
 		if (!canRebound) return this.reveal()
@@ -493,7 +516,7 @@ export class Game {
 			if (!deck.pagesLeft) {
 				const first = await tmdb('/discover/movie', { ...base, page: 1 })
 				if (!first.total_results) { deck.empty = true; continue }
-				deck.pagesLeft = shuffle(Array.from({ length: Math.min(first.total_pages || 1, 15) }, (_, i) => i + 1), random)
+				deck.pagesLeft = shuffle(Array.from({ length: Math.min(first.total_pages || 1, this.snap.opts.depth) }, (_, i) => i + 1), random)
 			}
 			const pages = this.decks.length > 1 ? 1 : 2
 			for (let n = 0; n < pages && deck.pagesLeft.length; n++) {
@@ -501,19 +524,26 @@ export class Game {
 				for (const m of data.results ?? []) {
 					if (!m.backdrop_path || !m.release_date || this.seen.has(m.id)) continue
 					this.seen.add(m.id)
-					this.pool.push({ id: m.id, title: m.title, original: m.original_title, year: Number(m.release_date.slice(0, 4)), poster: m.poster_path ?? undefined, backdrop: m.backdrop_path })
+					const movie = { id: m.id, title: m.title, original: m.original_title, year: Number(m.release_date.slice(0, 4)), poster: m.poster_path ?? undefined, backdrop: m.backdrop_path }
+					;(this.deps.played.has(m.id) ? this.replays : this.pool).push(movie)
 				}
 			}
 			if (!deck.pagesLeft.length) deck.empty = true
 		}
-		if (!this.pool.length) throw new Error('No hay películas suficientes en las categorías elegidas.')
 		shuffle(this.pool, random)
+		shuffle(this.replays, random)
 	}
 
 	private async draw(): Promise<Movie> {
-		if (this.pool.length < 2 && this.decks.some((d) => !d.empty)) await this.refill()
-		const movie = this.pool.pop()
-		if (!movie) throw new Error('Se han acabado las películas de estas categorías.')
+		// A page can bring only played movies, so keep fetching: up to a few pages while a replay is
+		// available, and for as long as it takes when there is nothing at all to show
+		for (let refills = 0; this.pool.length < 2 && this.decks.some((d) => !d.empty); refills++) {
+			if (refills >= REFILLS_PER_DRAW && this.pool.length + this.replays.length > 0) break
+			await this.refill()
+		}
+		const movie = this.pool.pop() ?? this.replays.pop()
+		if (!movie) throw new Error(this.seen.size ? 'Se han acabado las películas de estas categorías.' : 'No hay películas suficientes en las categorías elegidas.')
+		this.deps.played.add(movie.id)
 		return movie
 	}
 

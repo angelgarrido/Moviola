@@ -45,6 +45,8 @@ export interface Options {
 	lineRebound: boolean
 	steal: boolean
 	stealsPerTeam: number
+	/** How many TMDB pages (20 movies each, by vote count) each category draws from: fewer means better-known movies */
+	depth: number
 }
 
 export interface LogLine {
@@ -89,10 +91,11 @@ export interface Snapshot {
 	fx?: Fx[]
 }
 
-/** Efecto puntual: confeti, sello de robo, puntos que saltan… */
+/** One-off effect: confetti, the announcer card, points that jump… */
 export interface Fx {
 	id: number
-	kind: 'correct' | 'wrong' | 'steal' | 'rebound' | 'score' | 'end'
+	/** `correct` and `wrong` are about the movie; `placed` and `misplaced` about the timeline */
+	kind: 'correct' | 'wrong' | 'placed' | 'misplaced' | 'steal' | 'rebound' | 'score' | 'end'
 	team?: number
 	text?: string
 }
