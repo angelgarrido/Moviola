@@ -7,11 +7,12 @@ export type ActorKind = 'turn' | 'rebound' | 'steal' | 'stealLine' | 'lineReboun
 export type Tone = 'good' | 'bad' | 'info'
 
 /** How the film is shown for guessing: the classic frame or one of the quiz clues */
+export type PosterEffect = 'blur' | 'pixels' | 'tiles' | 'spotlight'
 export type ClueKind = 'frame' | 'poster' | 'cast' | 'characters' | 'synopsis'
 
 /** A quiz clue as everyone sees it. It never carries the title or the year. */
 export type Clue =
-	| { kind: 'poster'; path: string; /** 2 is the blurriest, 0 almost clear */ blur: number }
+	| { kind: 'poster'; path: string; /** 2 is the blurriest, 0 almost clear */ blur: number; /** How the timed poster hides itself this turn */ effect?: PosterEffect }
 	| { kind: 'cast'; people: { name: string; photo?: string; /** Only a voice in the film: animated, or credited as «(voice)» */ voice?: boolean }[] }
 	| { kind: 'characters'; names: string[]; extra: string[] }
 	| { kind: 'synopsis'; text: string; extra: string[] }
@@ -98,6 +99,8 @@ export interface Snapshot {
 		/** The gap the placing team is pointing at, so the room can see and argue before it is placed */
 		aim?: number
 	}
+	/** The timed poster's clock: every screen draws the reveal from it. Times in ms. */
+	timer?: { total: number; elapsed: number; running: boolean }
 	reveal?: { title: string; year: number; poster?: string; saga?: string; log: LogLine[]; last: boolean }
 	/** Efectos del último cambio; cada cliente reproduce una sola vez los que no ha visto */
 	fx?: Fx[]

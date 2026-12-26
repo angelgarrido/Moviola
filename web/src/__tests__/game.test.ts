@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { demoTmdb } from '../demo'
-import { Game, POINTS, lineItems, type Deps } from '../game'
+import { Game, POINTS, POSTER_LEAD_MS, lineItems, type Deps } from '../game'
 import type { ClueKind, Command, Options, Snapshot, Tmdb } from '../types'
 
 /** Azar determinista para que cada prueba sea repetible */
@@ -11,9 +11,18 @@ function seeded(seed: number) {
 	}
 }
 
+/** Time that never moves: sleeps wait forever, so a timed poster's clock stands still */
+const stillTime = () => ({ sleep: () => new Promise<void>(() => {}), now: () => 0 })
+
+/** Time that passes exactly as long as each sleep asks, and at once, so `sleep` and `now` agree */
+function instantTime() {
+	let now = 0
+	return { sleep: async (ms: number) => { now += ms }, now: () => now }
+}
+
 async function newGame(options: Partial<Options> = {}, teams = 2, deps: Partial<Deps> = {}) {
 	const snapshots: Snapshot[] = []
-	const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: (s) => snapshots.push(s), ...deps }, 'TEST1')
+	const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(7), played: new Set(), onChange: (s) => snapshots.push(s), ...deps }, 'TEST1')
 	while (game.snap.teams.length < teams) game.addTeam()
 	// The frame is the clue unless a test asks for another: these tests are about the turn rules
 	game.setOptions({ rounds: 3, aloud: false, clues: ['frame'], ...options })
@@ -279,7 +288,7 @@ describe('voice mode: «¡Lo sé!» and a rival judges', () => {
 	})
 
 	it('with a single team there is no rival, so the team uncovers and judges itself', async () => {
-		const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
+		const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
 		game.removeLastTeam() // a game starts with two teams
 		game.setOptions({ aloud: true, steal: false })
 		await game.start()
@@ -388,6 +397,125 @@ describe('what the answer is worth right now', () => {
 		const { game, s } = await newGame({ steal: false })
 		await game.command(0, { a: 'giveup' })
 		expect([s.kind, s.guess?.worth]).toEqual(['rebound', POINTS.rebound])
+	})
+})
+
+/** A clock the test moves by hand: sleeps resolve only when `advance` passes their deadline */
+function manualClock() {
+	let now = 0
+	const waits: { at: number; resolve: () => void }[] = []
+	const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
+	return {
+		now: () => now,
+		sleep: (ms: number) => new Promise<void>((resolve) => waits.push({ at: now + ms, resolve })),
+		async advance(ms: number) {
+			const target = now + ms
+			// One deadline at a time, so each tick sees the time it was due at
+			for (;;) {
+				const due = waits.filter((w) => w.at <= target).sort((a, b) => a.at - b.at)[0]
+				if (!due) break
+				now = due.at
+				waits.splice(waits.indexOf(due), 1)
+				due.resolve()
+				await flush()
+			}
+			now = target
+			await flush()
+		},
+	}
+}
+
+describe('timed hidden poster', () => {
+	const timed = async (options: Partial<Options> = {}) => {
+		const clock = manualClock()
+		const game = await newGame({ clues: ['poster'], ...options }, 2, { sleep: clock.sleep, now: clock.now })
+		await clock.advance(POSTER_LEAD_MS) // the curtain and countdown
+		return { ...game, clock }
+	}
+
+	it('waits for the curtain and countdown before the clock starts', async () => {
+		const clock = manualClock()
+		const { s } = await newGame({ clues: ['poster'] }, 2, { sleep: clock.sleep, now: clock.now })
+		expect([s.timer?.running, s.timer?.elapsed, s.guess?.worth]).toEqual([false, 0, 3])
+		await clock.advance(POSTER_LEAD_MS)
+		expect(s.timer?.running).toBe(true)
+	})
+
+	it('a «¡Lo sé!» during the countdown keeps the clock from starting', async () => {
+		const clock = manualClock()
+		const { game, s } = await newGame({ clues: ['poster'], aloud: true }, 2, { sleep: clock.sleep, now: clock.now })
+		await game.command(0, { a: 'know' })
+		await clock.advance(POSTER_LEAD_MS + 20000)
+		expect([s.phase, s.timer?.running, s.guess?.worth]).toEqual(['guess', false, 3])
+	})
+
+	it('starts the clock at 3 points and drops to 2 at 5 s and to 1 at 10 s, with no manual helps', async () => {
+		const { s, clock } = await timed()
+		expect([s.clue?.kind, s.timer?.running, s.timer?.total, s.guess?.worth]).toEqual(['poster', true, 15000, 3])
+		expect([s.guess?.canOpen, s.guess?.canHint]).toEqual([false, false])
+		await clock.advance(4999)
+		expect(s.guess?.worth).toBe(3)
+		await clock.advance(1)
+		expect([s.guess?.worth, s.timer?.elapsed]).toEqual([2, 5000])
+		await clock.advance(5000)
+		expect(s.guess?.worth).toBe(1)
+	})
+
+	it('picks one of the four hiding effects for the turn', async () => {
+		const { s } = await timed()
+		expect(['blur', 'pixels', 'tiles', 'spotlight']).toContain((s.clue as { effect?: string }).effect)
+	})
+
+	it('when time runs out it counts as «No lo sé»: no points, and the rebound sees the whole poster', async () => {
+		const { s, clock } = await timed({ steal: false })
+		await clock.advance(15000)
+		expect([s.phase, s.actor, s.kind, s.teams[0].score]).toEqual(['guess', 1, 'rebound', 0])
+		expect([s.timer?.running, s.timer?.elapsed, s.guess?.worth]).toEqual([false, 15000, POINTS.rebound])
+		await clock.advance(30000) // the clock is over: nothing else happens
+		expect([s.phase, s.actor]).toEqual(['guess', 1])
+	})
+
+	it('«¡Lo sé!» stops the clock and locks what the answer is worth', async () => {
+		const { game, s, clock } = await timed({ aloud: true, steal: false })
+		await clock.advance(6000)
+		await game.command(0, { a: 'know' })
+		expect([s.timer?.running, s.timer?.elapsed, s.guess?.worth]).toEqual([false, 6000, 2])
+		await clock.advance(20000)
+		expect([s.phase, s.guess?.worth, s.timer?.elapsed]).toEqual(['guess', 2, 6000])
+		await game.command(1, { a: 'uncover' })
+		await game.command(1, { a: 'judge', v: 'right' })
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.teams[0].score).toBe(POINTS.opened + POINTS.placed)
+	})
+
+	it('typing: «¡Para!» stops the clock and the team types at the locked value', async () => {
+		const { game, s, clock } = await timed({ steal: false })
+		await clock.advance(11000)
+		await game.command(0, { a: 'know' })
+		expect([s.timer?.running, s.guess?.claimed, s.guess?.worth]).toEqual([false, undefined, 1])
+		await clock.advance(20000)
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.teams[0].score).toBe(POINTS.hinted + POINTS.placed)
+	})
+
+	it('a steal stops the clock for the thief, and a failed typed steal starts it again for the team in turn', async () => {
+		const { game, s, clock } = await timed()
+		await clock.advance(2000)
+		await game.command(1, { a: 'steal' })
+		expect([s.kind, s.timer?.running, s.guess?.worth]).toEqual(['steal', false, 3])
+		await clock.advance(20000)
+		expect([s.kind, s.actor]).toEqual(['steal', 1])
+		await game.command(1, wrongGuess(game))
+		expect([s.kind, s.actor, s.timer?.running, s.timer?.elapsed]).toEqual(['turn', 0, true, 2000])
+		await clock.advance(3000)
+		expect(s.guess?.worth).toBe(2)
+	})
+
+	it('never puts the title in the snapshot while the clock runs', async () => {
+		const { game, snapshots, clock } = await timed()
+		await clock.advance(15000)
+		for (const snapshot of snapshots) expect(JSON.stringify(snapshot)).not.toContain(`"${secret(game).title}"`)
 	})
 })
 
@@ -545,7 +673,7 @@ describe('quiz clues', () => {
 	})
 
 	it('the reveal shows the frame and the title, and the clue goes away', async () => {
-		const { game, s } = await newGame({ clues: ['poster'], lineRebound: false })
+		const { game, s } = await newGame({ clues: ['poster'], lineRebound: false }, 2, stillTime()) // the poster's clock stands still: this is about the clue
 		const { title } = secret(game)
 		await game.command(0, rightGuess(game))
 		expect(s.clue?.kind).toBe('poster') // still on screen while the film is placed
@@ -557,7 +685,7 @@ describe('quiz clues', () => {
 	})
 
 	it('the next turn starts without the previous clue', async () => {
-		const { game, s, snapshots } = await newGame({ clues: ['poster'], lineRebound: false })
+		const { game, s, snapshots } = await newGame({ clues: ['poster'], lineRebound: false }, 2, stillTime()) // the poster's clock stands still: this is about the clue
 		await game.command(0, rightGuess(game))
 		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
 		await game.command(0, { a: 'next' })
@@ -591,7 +719,7 @@ describe('quiz clues', () => {
 			const data = await demoTmdb(path, params)
 			return /^\/movie\/\d+$/.test(path) ? { ...data, overview: '', credits: undefined, images: { backdrops: data.images.backdrops } } : data
 		}
-		const game = new Game({ tmdb: bare, sleep: async () => {}, random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
+		const game = new Game({ tmdb: bare, ...instantTime(), random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
 		game.setOptions({ clues: ['poster', 'cast', 'characters', 'synopsis'] })
 		await game.start()
 		expect(game.snap.clue).toBeUndefined()
@@ -617,7 +745,7 @@ describe('quiz clues', () => {
 	})
 
 	it('offers every kind by default', async () => {
-		const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(1), played: new Set(), onChange: () => {} }, 'TEST1')
+		const game = new Game({ tmdb: demoTmdb, ...instantTime(), random: seeded(1), played: new Set(), onChange: () => {} }, 'TEST1')
 		expect(game.snap.opts.clues).toEqual(['frame', 'poster', 'cast', 'characters', 'synopsis'])
 	})
 })

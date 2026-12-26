@@ -160,10 +160,30 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (snap && snap.phase !== 'loading' && snap.phase !== 'pass') $('screen').classList.remove('closed')
 	}
 
+	/** Covers that lift one by one, in an order every screen agrees on because it comes from the poster's path */
+	function tilesHtml(path: string) {
+		const COUNT = 35
+		let seed = [...path].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7)
+		const order = Array.from({ length: COUNT }, (_, i) => i)
+		for (let i = COUNT - 1; i > 0; i--) {
+			seed = (seed * 1664525 + 1013904223) >>> 0
+			const j = seed % (i + 1)
+			;[order[i], order[j]] = [order[j], order[i]]
+		}
+		// The last tile lifts just before time is up, so the poster is whole only at the very end
+		return `<div class="tiles">${order.map((rank) => `<i style="--d:${((rank / COUNT) * 14).toFixed(2)}s"></i>`).join('')}</div>`
+	}
+
 	function clueHtml(clue: Clue) {
 		const kicker = `<p class="clue-kind">${esc(CLUE_KINDS.find((kind) => kind.id === clue.kind)?.name ?? '')}</p>`
 		if (clue.kind === 'poster') {
-			return `${kicker}<div class="clue-poster blur-${clue.blur}"><img alt="" src="${esc(imageUrl(clue.path, 'w780'))}"></div>`
+			const src = esc(imageUrl(clue.path, 'w780'))
+			if (!clue.effect) return `${kicker}<div class="clue-poster blur-${clue.blur}"><img alt="" src="${src}"></div>`
+			// Timed: the same markup for the whole turn; the reveal runs as animations synced to the clock
+			const cover = clue.effect === 'tiles' ? tilesHtml(clue.path)
+				: clue.effect === 'spotlight' ? '<div class="spot"></div>'
+				: clue.effect === 'pixels' ? '<canvas class="pixels"></canvas>' : ''
+			return `${kicker}<div class="clue-poster timed fx-${clue.effect} blur-${clue.blur}"><img alt="" src="${src}">${cover}</div><div class="timebar"><i></i></div>`
 		}
 		if (clue.kind === 'cast') {
 			const person = (p: { name: string; photo?: string; voice?: boolean }) =>
@@ -175,6 +195,77 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			return `${kicker}<ul class="clue-characters">${clue.names.map((name) => `<li>${esc(name)}</li>`).join('')}</ul>${extra}`
 		}
 		return `${kicker}<p class="clue-text clue-${clue.kind}">${esc(clue.text)}</p>${extra}`
+	}
+
+	// ── Timed poster ────────────────────────────────────────────────────────────
+
+	let clockKey = ''
+	let clockBase = 0
+	let clockSince = 0
+	let clockRunning = false
+	let tickTimer = 0
+
+	/** Local estimate of the poster clock: the last elapsed time the screen sent, plus what has passed since */
+	const clockNow = () => clockBase + (clockRunning ? performance.now() - clockSince : 0)
+
+	/**
+	 * Lines the reveal animations up with the screen's clock, and pauses them when someone stops it.
+	 * Only when the timer changes: the heartbeat repeats the same one and must not pull them back.
+	 */
+	function syncPosterClock(s: Snapshot) {
+		const timer = s.timer
+		const key = timer ? `${s.turn}:${timer.elapsed}:${timer.running}` : ''
+		if (key === clockKey) return
+		clockKey = key
+		clockBase = timer?.elapsed ?? 0
+		clockSince = performance.now()
+		clockRunning = !!timer?.running
+		const box = $('clue')
+		if (timer) {
+			box.style.setProperty('--elapsed', `${-timer.elapsed}ms`)
+			box.style.setProperty('--clock', timer.running ? 'running' : 'paused')
+			// Restart the animations so they read the new delay
+			for (const el of box.querySelectorAll('.timed img, .timed .spot, .tiles i, .timebar i')) replay(el, 'go')
+		}
+		drawPixels() // one frame even when stopped, so a screen joining mid-turn shows the right mosaic
+		if (ctx.role === 'host') scheduleTick(timer)
+	}
+
+	/** The mosaic effect: the poster drawn tiny and blown up, a little finer each frame */
+	function drawPixels() {
+		const canvas = root.querySelector<HTMLCanvasElement>('.fx-pixels canvas')
+		const img = root.querySelector<HTMLImageElement>('.fx-pixels img')
+		if (!canvas || !img) return
+		const draw = () => {
+			const timer = snap?.timer
+			if (!timer || !canvas.isConnected) return
+			const progress = Math.min(1, clockNow() / timer.total)
+			canvas.hidden = progress >= 1 // time is up: the poster itself, whole
+			canvas.parentElement?.classList.toggle('done', progress >= 1)
+			const width = (canvas.width = canvas.clientWidth || 200)
+			const height = (canvas.height = canvas.clientHeight || 300)
+			const cells = Math.round(4 + progress * progress * 60) // a few big pixels first, then finer and finer
+			const g = canvas.getContext('2d')
+			if (g && img.complete && img.naturalWidth) {
+				g.imageSmoothingEnabled = false
+				const rows = Math.max(1, Math.round((cells * height) / width))
+				g.drawImage(img, 0, 0, cells, rows)
+				g.drawImage(canvas, 0, 0, cells, rows, 0, 0, width, height)
+			}
+			if (clockRunning && progress < 1) requestAnimationFrame(draw)
+		}
+		requestAnimationFrame(draw)
+	}
+
+	/** A projector tick that speeds up as time runs out */
+	function scheduleTick(timer: Snapshot['timer']) {
+		clearTimeout(tickTimer)
+		if (!timer?.running) return
+		const left = timer.total - clockNow()
+		if (left <= 0) return
+		playSound('tick')
+		const gap = left < 2000 ? 250 : left < 5000 ? 500 : 1000
+		tickTimer = window.setTimeout(() => scheduleTick(snap?.timer), gap)
 	}
 
 	function renderStage(s: Snapshot, previous: Snapshot | null) {
@@ -203,6 +294,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			clue.innerHTML = clueMarkup
 		}
 		clue.hidden = !s.clue
+		syncPosterClock(s)
 
 		const key = s.trailer ? `${s.trailer.key}:${s.trailer.start}` : ''
 		if (key !== trailerKey) {
@@ -279,9 +371,13 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		}
 		const t = actor.id
 		const busy = g.hinting ? 'disabled' : ''
+		// Against the clock, the button to stop it is the biggest thing on the phone
+		const racing = !!s.timer?.running
+		const stop = racing ? actButton(t, 'know', s.opts.aloud ? '¡Lo sé! ¡Para!' : '¡Para!', 'primary wide stop', busy) : ''
+		const typing = `<label>¿Qué película es?<input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista" data-team="${t}" ${busy}></label><ul class="sugg" id="sugg"></ul>`
 		const body = s.opts.aloud
-			? `<p>Si lo sabéis, pulsad y decidlo en voz alta.</p>${actButton(t, 'know', '¡Lo sé!', 'primary wide', busy)}`
-			: `<label>¿Qué película es?<input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista" data-team="${t}" ${busy}></label><ul class="sugg" id="sugg"></ul>`
+			? `<p>Si lo sabéis, pulsad y decidlo en voz alta.</p>${stop || actButton(t, 'know', '¡Lo sé!', 'primary wide', busy)}`
+			: `${stop}${typing}`
 		const helps = `${g.canOpen ? actButton(t, 'open', s.clue ? 'Más pista' : 'Abrir plano') : ''}${g.canHint ? actButton(t, 'hint', s.clue ? 'Última pista' : '¡A la moviola!') : ''}${actButton(t, 'giveup', s.kind === 'turn' ? 'No lo sé' : 'Paso', 'ghost', busy)}`
 		return `${body}<p class="msg" id="msg"></p><div class="row">${helps}</div>${steals ? `<div class="steals">${steals}</div>` : ''}`
 	}
