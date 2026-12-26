@@ -52,6 +52,10 @@ export default $config({
 				VITE_REALTIME_ENDPOINT: realtime.endpoint,
 				VITE_REALTIME_AUTHORIZER: realtime.authorizer,
 				VITE_TOPIC_PREFIX: topicPrefix,
+				// The home screen offers «Recargar la última versión» on every stage but prod
+				VITE_STAGE: $app.stage,
+				// Shown on the home screen, to tell at a glance whether a TV is running the latest deploy
+				VITE_BUILD_TIME: new Date().toISOString(),
 			},
 		})
 
