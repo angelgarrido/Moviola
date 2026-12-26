@@ -1,6 +1,9 @@
 # Moviola
 
-Juego de adivinar películas por un fotograma, con línea de tiempo al estilo Hitster, rebotes y robos.
+Juego de fiesta por equipos para adivinar películas a partir de un fotograma.
+
+Cada equipo empieza con una película en su línea de tiempo. En su turno ve un fotograma y tiene dos intentos para decir de qué película es; si se atasca, puede abrir el plano o ver la moviola a cambio de menos puntos. Después coloca la película en su línea de tiempo, antes o después de las que ya tiene según el año de estreno: si acierta el hueco, suma puntos y se la queda. Si falla, el siguiente equipo puede rebotar, y en cualquier momento otro equipo puede intentar un robo. Gana quien más puntos tenga al acabar las rondas.
+
 La tele (o cualquier pantalla) ejecuta la partida y los móviles se unen con un QR como mandos de equipo o espectadores.
 
 ## Cómo está montado

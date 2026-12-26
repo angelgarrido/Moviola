@@ -10,3 +10,6 @@ dist
 !.secrets.template
 .env*
 !.env.example
+
+# Claude Code: personal local settings
+.claude/settings.local.json
