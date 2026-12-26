@@ -87,7 +87,7 @@ El orden de trabajo y los motivos están en [`docs/next-steps.md`](docs/next-ste
 
 - Ya está desplegado en `dev` y se ha jugado una partida con móviles, pero con la versión anterior del modo en voz alta. Falta jugar la versión actual.
 - Las pruebas de póster, reparto, personajes y sinopsis solo se han probado con las películas inventadas del modo demostración. Falta ver con TMDB real cuántas películas tienen póster sin texto y nombres de personaje en español.
-- Si la pantalla se recarga, la partida se pierde.
+- Si la pantalla se recarga, la partida sigue (misma sala, marcador y turno), pero si se cierra la pestaña o el navegador se pierde.
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
 - `index.html` de la raíz es la versión anterior de un solo archivo, que sigue publicada en GitHub Pages hasta que el dominio nuevo funcione.
 

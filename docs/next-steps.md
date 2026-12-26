@@ -32,7 +32,7 @@ No issue. A person deploys (`npm run sso`, then `npm run deploy:dev`, from an up
 
 ## 2. Robustness before showing it to anyone outside
 
-- **Keep the game when the screen reloads** ([#17](https://github.com/angelgarrido/moviola/issues/17)). Today a reload loses the game. Saving the engine state in the browser of the screen is enough; no database.
+- ~~**Keep the game when the screen reloads**~~ ([#17](https://github.com/angelgarrido/moviola/issues/17)): done. The screen saves the game in its tab and a reload goes back into the same room. Closing the tab still loses it, on purpose: the room token stays out of long-lived storage.
 - **Limit `POST /rooms`** ([#18](https://github.com/angelgarrido/moviola/issues/18)). It is public; rate-limit it before the address spreads. The issue lists the options; one needs choosing.
 - **Retire the old `index.html`** ([#19](https://github.com/angelgarrido/moviola/issues/19)) and GitHub Pages once the new domain works, so there is one Moviola.
 
