@@ -6,6 +6,7 @@ import { characterSvg } from './characters'
 import { deviceName, joinMessage } from './device'
 import { Game, type PlayedMovies } from './game'
 import { type Channel, openChannel } from './realtime'
+import { browserReloadEnv, buildLabel, reloadLatest } from './reload'
 import { readSavedHost } from './session'
 import { unlockSound } from './sound'
 import { cachedDiscover } from './tmdbCache'
@@ -53,7 +54,15 @@ function home() {
 			<button class="wide">Unirse</button>
 		</form>
 		${DEMO ? '<p class="muted">Modo demostración: películas inventadas y sin servidor. Abre el enlace de unirse en otra pestaña de este navegador.</p>' : ''}
+		<p class="muted version">${esc(buildLabel(import.meta.env.VITE_BUILD_TIME))}
+			<button class="ghost small" id="reload">Recargar la última versión</button></p>
 	</div>`
+	const reload = document.getElementById('reload') as HTMLButtonElement
+	reload.addEventListener('click', () => {
+		reload.disabled = true
+		reload.textContent = 'Recargando…'
+		void reloadLatest(browserReloadEnv())
+	})
 	const create = document.getElementById('create') as HTMLButtonElement
 	create.addEventListener('click', async () => {
 		create.disabled = true

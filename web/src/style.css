@@ -455,3 +455,6 @@ button.stop { font-size: 26px; padding: 20px; animation: stopPulse .9s ease-in-o
 .clue-extra { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2cqw; }
 .clue-extra span { font-size: clamp(12px, 2.2cqw, 24px); padding: .3em 1em; border-radius: 999px; border: 1px solid var(--amber); color: var(--amber); animation: clueIn .5s ease-out both; }
 @keyframes clueIn { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Home: which version is loaded and the button to fetch the latest */
+.version { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }

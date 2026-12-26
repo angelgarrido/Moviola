@@ -52,6 +52,8 @@ export default $config({
 				VITE_REALTIME_ENDPOINT: realtime.endpoint,
 				VITE_REALTIME_AUTHORIZER: realtime.authorizer,
 				VITE_TOPIC_PREFIX: topicPrefix,
+				// Shown on the home screen, to tell at a glance whether a TV is running the latest deploy
+				VITE_BUILD_TIME: new Date().toISOString(),
 			},
 		})
 
