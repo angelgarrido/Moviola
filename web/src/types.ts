@@ -1,0 +1,102 @@
+// Contrato entre la pantalla (que ejecuta el juego) y los mandos y espectadores (que lo pintan).
+
+export type Role = 'host' | 'pad' | 'viewer'
+export type Phase = 'lobby' | 'loading' | 'guess' | 'place' | 'reveal' | 'pass' | 'end'
+/** Por qué actúa el equipo que tiene el control ahora mismo */
+export type ActorKind = 'turn' | 'rebound' | 'steal' | 'stealLine' | 'lineRebound'
+export type Tone = 'good' | 'bad' | 'info'
+
+export interface Card {
+	year: number
+	title: string
+}
+
+export interface Team {
+	id: number
+	name: string
+	color: string
+	avatar: string
+	score: number
+	/** Robos que le quedan en la partida */
+	steals: number
+	timeline: Card[]
+	/** Mandos conectados: si hay alguno, sus controles no salen en la pantalla */
+	pads: number
+}
+
+export interface Options {
+	cats: number[]
+	rounds: number
+	zoom: boolean
+	aloud: boolean
+	trailer: boolean
+	rebound: boolean
+	lineRebound: boolean
+	steal: boolean
+	stealsPerTeam: number
+}
+
+export interface LogLine {
+	text: string
+	tone: Tone
+}
+
+/** Un hueco o una carta de la línea de tiempo del equipo que coloca */
+export type LineItem = { slot: number; label: string } | { card: Card }
+
+export interface Snapshot {
+	/** Sube con cada cambio; los clientes descartan los atrasados */
+	v: number
+	room: string
+	phase: Phase
+	opts: Options
+	teams: Team[]
+	turn: number
+	/** Equipo dueño del turno */
+	owner: number
+	/** Equipo que tiene el control ahora */
+	actor: number
+	kind: ActorKind
+	error?: string
+	frame?: { path: string; zoomed: boolean; pos: string; n: number }
+	trailer?: { key: string; start: number }
+	guess?: {
+		msg: string
+		triesLeft: number
+		canHint: boolean
+		canOpen: boolean
+		hinting: boolean
+		stealable: boolean
+		/** Solo en voz alta, cuando ya se ha enseñado la respuesta */
+		answer?: { title: string; saga?: string }
+	}
+	place?: { msg: string; tone: Tone; help: string; line: LineItem[] }
+	reveal?: { title: string; year: number; poster?: string; saga?: string; log: LogLine[]; last: boolean }
+	/** Efectos del último cambio; cada cliente reproduce una sola vez los que no ha visto */
+	fx?: Fx[]
+}
+
+/** Efecto puntual: confeti, sello de robo, puntos que saltan… */
+export interface Fx {
+	id: number
+	kind: 'correct' | 'wrong' | 'steal' | 'rebound' | 'score' | 'end'
+	team?: number
+	text?: string
+}
+
+export type Command =
+	| { a: 'guess'; id: number; title: string }
+	| { a: 'giveup' }
+	| { a: 'hint' }
+	| { a: 'open' }
+	| { a: 'steal' }
+	| { a: 'show' }
+	| { a: 'judge'; v: 'right' | 'wrong' | 'saga' | 'rebound' }
+	| { a: 'slot'; i: number }
+	| { a: 'next' }
+	| { a: 'ready' }
+
+/** Lo que viaja de un mando a la pantalla */
+export type PadMessage = { t: 'hello'; pad: string; team: number | null } | { t: 'cmd'; pad: string; team: number; cmd: Command }
+
+export type Tmdb = (path: string, params?: Record<string, string | number | boolean>) => Promise<any>
