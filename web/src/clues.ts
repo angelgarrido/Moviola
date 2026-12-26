@@ -12,7 +12,7 @@ export const CLUE_KINDS: { id: ClueKind; name: string }[] = [
 ]
 
 /** How often each kind comes up when chosen: the pictures are the heart of the game */
-export const CLUE_WEIGHTS: Record<ClueKind, number> = { frame: 3, poster: 3, cast: 1, characters: 1, synopsis: 1 }
+export const CLUE_WEIGHTS: Record<ClueKind, number> = { frame: 4, poster: 3, cast: 1, characters: 1, synopsis: 2 }
 
 /** One of `items` by weight, for a draw `r` in [0, 1) */
 export function pickWeighted<T>(items: T[], weight: (item: T) => number, r: number): T {
