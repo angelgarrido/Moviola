@@ -103,6 +103,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			if (s.kind === 'rebound') return pickMood('eager', seed)
 			return s.guess.triesLeft < 2 ? pickMood('nervous', seed + 1) : pickMood('thinking', seed)
 		}
+		// A rebound on offer: every team but the one that missed is itching to press
+		if (s.phase === 'rebound') return team.id === s.offer?.from ? pickMood('waiting', seed) : pickMood('eager', seed)
 		if (s.phase === 'place') return acting ? (s.kind === 'lineRebound' ? pickMood('eager', seed) : pickMood('thinking', seed + 1)) : pickMood('waiting', seed + 2)
 		return team.score < 0 ? pickMood('loser', seed) : pickMood('waiting', seed + 4)
 	}
@@ -137,7 +139,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const round = inGame ? `Ronda ${Math.floor(s.turn / s.teams.length) + 1} de ${s.opts.rounds} · ` : ''
 		setHtml('marquee', `
 			<img class="brand" src="/logo.svg" alt="Moviola">
-			${inGame && actor ? `<div class="turn${myTurn ? ' mine' : ''}"><span class="kicker">${esc(kicker)}</span><span class="who"><span class="ava">${chr(actor, moodOf(actor, s))}</span>${esc(actor.name)}</span></div>` : '<div class="turn"></div>'}
+			${s.phase === 'rebound' ? '<div class="turn"><span class="kicker">¡Rebote!</span><span class="who">¿Quién lo pide?</span></div>'
+			: inGame && actor ? `<div class="turn${myTurn ? ' mine' : ''}"><span class="kicker">${esc(kicker)}</span><span class="who"><span class="ava">${chr(actor, moodOf(actor, s))}</span>${esc(actor.name)}</span></div>` : '<div class="turn"></div>'}
 			<div class="meta">
 				${me ? `<span class="me" style="--c:${me.color}">${esc(me.name)}</span>` : ''}
 				<span>${round}Sala <b>${esc(s.room)}</b></span>
@@ -306,7 +309,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	function renderStage(s: Snapshot, previous: Snapshot | null) {
 		const screen = $('screen')
 		const img = $('img')
-		const enteringGuess = s.phase === 'guess' && previous?.phase !== 'guess' && previous?.phase !== 'place'
+		// Coming back from a rebound offer is the same film: no curtain, no countdown
+		const enteringGuess = s.phase === 'guess' && previous?.phase !== 'guess' && previous?.phase !== 'place' && previous?.phase !== 'rebound'
 		if (ctx.role === 'host' && s.phase === 'pass' && previous && previous.phase !== 'pass') playSound('clapper')
 		if (s.phase === 'loading' || s.phase === 'pass') screen.classList.add('closed')
 		else if (enteringGuess && MOTION && previous) void runLeader()
@@ -359,6 +363,19 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	// ── Controles ───────────────────────────────────────────────────────────────
 
 	const actButton = (team: number, act: string, label: string, cls = 'ghost', extra = '') => `<button class="${cls}" data-act="${act}" data-team="${team}" ${extra}>${label}</button>`
+
+	/** A rebound up for grabs: one big button for each team this device plays for, except the one that missed */
+	function offerHtml(s: Snapshot) {
+		const offer = s.offer
+		if (!offer) return ''
+		const what = offer.kind === 'rebound'
+			? `El primero que lo pida tiene un intento por ${POINTS.rebound} puntos.`
+			: `El primero que lo pida la coloca en su línea: +${POINTS.placed} si encaja, y fallar no resta.`
+		const buttons = s.teams
+			.filter((team) => team.id !== offer.from && mine(team))
+			.map((team) => `<button class="steal" data-act="rebound" data-team="${team.id}" style="--c:${team.color}"><b>¡Rebote!</b><small>${ctx.role === 'host' ? esc(team.name) : 'Pedidlo antes que nadie'}</small></button>`).join('')
+		return `<p class="status">Rebote en juego${offer.title ? `: «${esc(offer.title)}»` : ''}.</p><p class="muted">${what}</p>${buttons ? `<div class="steals">${buttons}</div>` : ''}`
+	}
 
 	function stealButtons(s: Snapshot) {
 		if (!s.guess?.stealable) return ''
@@ -470,6 +487,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (s.error) html = `<p class="bad">${esc(s.error)}</p>${ctx.role === 'host' ? actButton(s.actor, 'ready', 'Reintentar', 'primary wide') : ''}`
 		else if (s.phase === 'loading') html = '<div class="loading"><div class="reel"></div><p class="muted">Preparando la película…</p></div>'
 		else if (s.phase === 'guess') html = guessHtml(s)
+		else if (s.phase === 'rebound') html = offerHtml(s)
 		else if (s.phase === 'place') html = placeHtml(s)
 		else if (s.phase === 'reveal') html = revealHtml(s)
 		else if (s.phase === 'pass') html = passHtml(s)
@@ -772,7 +790,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		root.dataset.phase = s.phase
 		// The TV (and a viewer on another screen) fits the game in one screen; see `html.tv-game` in style.css
 		document.documentElement.classList.toggle('tv-game', inGame && ctx.role !== 'pad')
-		root.classList.toggle('my-turn', ctx.role === 'pad' && inGame && ctx.team === s.actor)
+		root.classList.toggle('my-turn', ctx.role === 'pad' && inGame && s.phase !== 'rebound' && ctx.team === s.actor) // on an offer it is nobody's turn yet
 		if (ctx.role === 'pad') nudge(s)
 		$('layout').hidden = !inGame
 		$('full').hidden = inGame

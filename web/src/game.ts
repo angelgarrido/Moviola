@@ -15,6 +15,8 @@ const REFILLS_PER_DRAW = 5
 const HINT_FRAME_MS = 1000
 /** The timed poster reveals itself over this long; its value drops a point every third of it */
 const POSTER_MS = 15000
+/** How long a rebound stays on offer when several teams could take it. Fixed, so it ends even with «Sin límite». */
+export const REBOUND_OFFER_MS = 10000
 const POSTER_STEP_MS = POSTER_MS / 3
 /** The screens open the curtain and count 3-2-1 first: the clock waits for them */
 export const POSTER_LEAD_MS = 2000
@@ -147,6 +149,8 @@ export class Game {
 	private fxId = 0
 	private pendingFx: Fx[] = []
 	private frameId = 0
+	/** Counts rebound offers, so a countdown only closes the offer it was started for */
+	private offerId = 0
 
 	constructor(private readonly deps: Deps, room: string) {
 		this.snap = { v: 0, room, phase: 'lobby', opts: defaultOptions(), teams: [], turn: 0, owner: 0, actor: 0, kind: 'turn' }
@@ -274,6 +278,8 @@ export class Game {
 			}
 			if (turn.guest && saved.guestRunning && guessing && this.snap.kind !== 'turn') this.startClock(turn, turn.guest)
 			if (turn.placeClock && saved.placeRunning && this.snap.phase === 'place') this.startClock(turn, turn.placeClock)
+			// An offer's countdown died with the old page: it starts again, whole
+			if (this.snap.phase === 'rebound' && this.snap.offer) this.armOffer()
 		}
 		this.emit()
 		return true
@@ -323,6 +329,7 @@ export class Game {
 		const s = this.snap
 		const turn = this.current
 		if (!s.teams[teamId]) return
+		if (s.phase === 'rebound') return cmd.a === 'rebound' ? this.takeRebound(teamId) : undefined
 		if (s.phase === 'reveal' && cmd.a === 'next') return this.next()
 		if (s.phase === 'pass' && cmd.a === 'ready' && teamId === s.actor) return this.startTurn()
 		if (s.phase === 'loading' && cmd.a === 'ready' && s.error) return this.startTurn() // reintento tras un error
@@ -477,12 +484,78 @@ export class Game {
 		else this.log(`${what}.`, 'info')
 		if (answered && !turn.sagaHit) this.award(owner, POINTS.wrong)
 		if (!s.opts.rebound || s.teams.length < 2 || revealed) return this.toPlace(s.owner, 'turn')
-		const rebounder = s.teams[this.nextTeam(s.owner)]
+		if (this.severalRivals()) return this.offerRebound('rebound', s.owner)
+		this.giveFilmRebound(this.nextTeam(s.owner))
+	}
+
+	// ── Rebounds ────────────────────────────────────────────────────────────────
+	// A rebound goes to one team, once. With a single rival it passes on by itself. With several,
+	// it is offered: the first team to ask gets it, and if nobody asks in time there is none.
+
+	private severalRivals() {
+		return this.snap.teams.length > 2
+	}
+
+	private giveFilmRebound(teamId: number) {
+		const s = this.snap
+		const rebounder = s.teams[teamId]
+		s.phase = 'guess'
 		this.setActor(rebounder.id, 'rebound')
 		this.fx('rebound', rebounder.id, '¡Rebote!')
 		this.setGuess(`${rebounder.name}: un intento para llevaros ${POINTS.rebound} puntos.`, 1)
-		this.startGuestClock(turn)
+		this.startGuestClock(this.current!)
 		this.emit()
+	}
+
+	private giveLineRebound(teamId: number) {
+		this.fx('rebound', teamId, '¡Rebote!')
+		this.toPlace(teamId, 'lineRebound')
+	}
+
+	private offerRebound(kind: 'rebound' | 'lineRebound', from: number) {
+		const s = this.snap
+		s.phase = 'rebound'
+		s.guess = undefined
+		s.place = undefined
+		s.trailer = undefined
+		// The title is public once the guessing is over, which a line rebound always is
+		s.offer = kind === 'lineRebound' ? { kind, from, title: this.current!.movie.title } : { kind, from }
+		this.armOffer()
+		this.emit()
+	}
+
+	/** Starts the offer's countdown. A newer offer, or a team taking this one, leaves the old timer behind. */
+	private armOffer() {
+		const turn = this.current!
+		const id = ++this.offerId
+		this.snap.timer = { total: REBOUND_OFFER_MS, elapsed: 0, running: true }
+		void this.deps.sleep(REBOUND_OFFER_MS).then(() => {
+			if (this.current === turn && this.offerId === id && this.snap.phase === 'rebound') this.nobodyTakesRebound()
+		})
+	}
+
+	private closeOffer() {
+		const offer = this.snap.offer!
+		this.offerId++
+		this.snap.offer = undefined
+		this.snap.timer = undefined
+		return offer
+	}
+
+	private takeRebound(teamId: number) {
+		const s = this.snap
+		if (!s.offer || teamId === s.offer.from) return
+		const { kind } = this.closeOffer()
+		if (kind === 'rebound') this.giveFilmRebound(teamId)
+		else this.giveLineRebound(teamId)
+	}
+
+	private nobodyTakesRebound() {
+		const s = this.snap
+		const { kind } = this.closeOffer()
+		this.log('Nadie pide el rebote.', 'info')
+		if (kind === 'rebound') this.toPlace(s.owner, 'turn')
+		else this.reveal()
 	}
 
 	private steal(teamId: number) {
@@ -832,9 +905,8 @@ export class Game {
 		const s = this.snap
 		const canRebound = s.kind !== 'lineRebound' && s.opts.lineRebound && s.teams.length > 1
 		if (!canRebound) return this.reveal()
-		const rebounder = this.nextTeam(teamId)
-		this.fx('rebound', rebounder, '¡Rebote!')
-		this.toPlace(rebounder, 'lineRebound')
+		if (this.severalRivals()) return this.offerRebound('lineRebound', teamId)
+		this.giveLineRebound(this.nextTeam(teamId))
 	}
 
 	private reveal() {

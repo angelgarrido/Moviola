@@ -15,6 +15,11 @@ export function tvLine(s: Snapshot): Narration | null {
 	if (s.phase === 'pass') return info(`Le toca a ${actor}: que pulse «¡Acción!»`)
 	if (s.phase === 'loading') return info(s.error ? s.error : 'Preparando la película…')
 	if (s.phase === 'reveal' && s.reveal) return info(`Era «${s.reveal.title}» (${s.reveal.year})`)
+	if (s.phase === 'rebound' && s.offer) {
+		return info(s.offer.kind === 'rebound'
+			? `¡Rebote! El primer equipo que lo pida se lo lleva · vale ${POINTS.rebound}`
+			: `«${s.offer.title ?? ''}» · ¡Rebote de línea! El primer equipo que lo pida la coloca en la suya`)
+	}
 	if (s.phase === 'place' && s.place) {
 		// The movie's result stays up while the card is placed: a fail shouldn't vanish with the card
 		const mark = s.place.tone === 'good' ? '✓ ' : s.place.tone === 'bad' ? '✗ ' : ''
@@ -42,6 +47,10 @@ export function padStep(s: Snapshot, team: number | null): Narration | null {
 	const ours = team === s.actor
 	const actor = s.teams[s.actor]?.name ?? ''
 	if (s.phase === 'pass') return info(ours ? 'Os toca: pulsad «¡Acción!» cuando estéis listos.' : `Le toca a ${actor}.`)
+	if (s.phase === 'rebound' && s.offer) {
+		if (team === s.offer.from) return info('El rebote está en juego: a ver quién lo pide.')
+		return info(s.offer.kind === 'rebound' ? 'Si la sabéis, pulsad «¡Rebote!»: solo se lo lleva el primero.' : 'Si creéis que encaja en vuestra línea, pulsad «¡Rebote!»: solo el primero.')
+	}
 	if (s.phase === 'place') return info(ours ? 'Colocad la película en vuestra línea: tocad un hueco y confirmad.' : `${actor} está colocando la película.`)
 	if (s.phase !== 'guess' || !s.guess) return null
 	const g = s.guess
@@ -65,6 +74,8 @@ export function padStep(s: Snapshot, team: number | null): Narration | null {
 export function attentionKey(s: Snapshot, team: number | null): string | null {
 	if (team == null || !s.teams[team]) return null
 	const moment = `${s.turn}:${s.phase}:${s.kind}`
+	// A rebound on offer is for every team but the one that missed
+	if (s.phase === 'rebound') return s.offer && team !== s.offer.from ? `offer:${s.turn}:${s.offer.kind}` : null
 	if (team === s.actor && (s.phase === 'guess' || s.phase === 'place' || s.phase === 'pass')) {
 		// Once it has claimed, the team is talking, not reading its phone
 		return s.phase === 'guess' && s.guess?.claimed ? null : `act:${moment}`

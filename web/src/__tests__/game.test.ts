@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { demoTmdb } from '../demo'
-import { Game, POINTS, POSTER_LEAD_MS, lineItems, type Deps } from '../game'
+import { Game, POINTS, POSTER_LEAD_MS, REBOUND_OFFER_MS, lineItems, type Deps } from '../game'
 import type { ClueKind, Command, Options, Snapshot, Tmdb } from '../types'
 
 /** Azar determinista para que cada prueba sea repetible */
@@ -13,6 +13,23 @@ function seeded(seed: number) {
 
 /** Time that never moves: sleeps wait forever, so a timed poster's clock stands still */
 const stillTime = () => ({ sleep: () => new Promise<void>(() => {}), now: () => 0 })
+
+/** Time that only moves when the test says so: `advance` wakes the sleeps that are due */
+function steppedTime() {
+	let now = 0
+	let waiting: { at: number; wake: () => void }[] = []
+	return {
+		sleep: (ms: number) => new Promise<void>((wake) => waiting.push({ at: now + ms, wake })),
+		now: () => now,
+		async advance(ms: number) {
+			now += ms
+			const due = waiting.filter((sleeper) => sleeper.at <= now)
+			waiting = waiting.filter((sleeper) => sleeper.at > now)
+			for (const sleeper of due) sleeper.wake()
+			await new Promise((resolve) => setTimeout(resolve, 0)) // let what woke up run
+		},
+	}
+}
 
 /** Time that passes exactly as long as each sleep asks, and at once, so `sleep` and `now` agree */
 function instantTime() {
@@ -1210,5 +1227,158 @@ describe('movie variety', () => {
 		game.forgetPlayed()
 		expect([played.size, game.playedCount]).toEqual([0, 0])
 		expect(snapshots).toHaveLength(before + 1)
+	})
+})
+
+describe('a rebound with several rival teams goes to whoever asks first', () => {
+	/** Three teams, nobody's clock running, and time that only moves when the test advances it */
+	const threeTeams = async (options: Partial<Options> = {}) => {
+		const time = steppedTime()
+		return { ...(await newGame(options, 3, time)), time }
+	}
+
+	it('with one rival the film rebound still passes on by itself', async () => {
+		const { game, s, snapshots } = await newGame()
+		await game.command(0, { a: 'giveup' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 1, 'rebound'])
+		expect(snapshots.some((snapshot) => snapshot.phase === 'rebound')).toBe(false)
+	})
+
+	it('with two rivals the film rebound is offered, and nobody is answering yet', async () => {
+		const { game, s } = await threeTeams()
+		const { title } = secret(game)
+		await game.command(0, { a: 'giveup' })
+		expect(s.phase).toBe('rebound')
+		expect(s.offer).toEqual({ kind: 'rebound', from: 0 })
+		expect(s.guess).toBeUndefined()
+		expect(s.timer).toEqual({ total: REBOUND_OFFER_MS, elapsed: 0, running: true })
+		expect(JSON.stringify(s)).not.toContain(title) // the film is still to be guessed
+	})
+
+	it('the first team to ask gets the one attempt, and the other is too late', async () => {
+		const { game, s } = await threeTeams()
+		await game.command(0, { a: 'giveup' })
+		await game.command(2, { a: 'rebound' })
+		expect([s.phase, s.actor, s.kind, s.guess?.triesLeft]).toEqual(['guess', 2, 'rebound', 1])
+		expect(s.offer).toBeUndefined()
+		await game.command(1, { a: 'rebound' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 2, 'rebound'])
+		await game.command(2, rightGuess(game))
+		expect(s.teams.map((team) => team.score)).toEqual([0, 0, POINTS.rebound])
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn'])
+	})
+
+	it('the team that missed cannot ask for its own rebound', async () => {
+		const { game, s } = await threeTeams()
+		await game.command(0, { a: 'giveup' })
+		await game.command(0, { a: 'rebound' })
+		expect(s.phase).toBe('rebound')
+		expect(s.offer?.from).toBe(0)
+	})
+
+	it('there is only one rebound: when the team that took it fails, nobody else gets a go', async () => {
+		const { game, s, snapshots } = await threeTeams()
+		await game.command(0, { a: 'giveup' })
+		await game.command(1, { a: 'rebound' })
+		const offers = () => snapshots.filter((snapshot) => snapshot.phase === 'rebound').length
+		const before = offers()
+		await game.command(1, wrongGuess(game))
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn'])
+		expect(s.teams.map((team) => team.score)).toEqual([0, POINTS.wrong, 0])
+		expect(offers()).toBe(before)
+	})
+
+	it('if nobody asks in time there is no rebound and the team in turn places the film', async () => {
+		const { game, s, time } = await threeTeams()
+		await game.command(0, { a: 'giveup' })
+		await time.advance(REBOUND_OFFER_MS - 1)
+		expect(s.phase).toBe('rebound')
+		await time.advance(1)
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn'])
+		expect(s.offer).toBeUndefined()
+		expect(s.teams.map((team) => team.score)).toEqual([0, 0, 0])
+		// Too late now
+		await game.command(1, { a: 'rebound' })
+		expect([s.phase, s.actor]).toEqual(['place', 0])
+	})
+
+	it('a rebound taken just in time is not cancelled by the offer running out', async () => {
+		const { game, s, time } = await threeTeams()
+		await game.command(0, { a: 'giveup' })
+		await time.advance(REBOUND_OFFER_MS - 1)
+		await game.command(2, { a: 'rebound' })
+		await time.advance(REBOUND_OFFER_MS)
+		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 2, 'rebound'])
+	})
+
+	it('only a rebound on offer can be asked for', async () => {
+		const { game, s } = await threeTeams()
+		await game.command(1, { a: 'rebound' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 0, 'turn'])
+	})
+
+	it('with one rival the line rebound still passes on by itself', async () => {
+		const { game, s, snapshots } = await newGame()
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 1, 'lineRebound'])
+		expect(snapshots.some((snapshot) => snapshot.phase === 'rebound')).toBe(false)
+	})
+
+	it('with two rivals the line rebound is offered with the title, never the year', async () => {
+		const { game, s } = await threeTeams()
+		const { title, year } = secret(game)
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect(s.phase).toBe('rebound')
+		expect(s.offer).toEqual({ kind: 'lineRebound', from: 0, title })
+		expect(s.place).toBeUndefined()
+		expect(JSON.stringify(s.offer)).not.toContain(String(year))
+	})
+
+	it('the first team to ask places the film on its own line, once', async () => {
+		const { game, s } = await threeTeams()
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		await game.command(2, { a: 'rebound' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 2, 'lineRebound'])
+		await game.command(1, { a: 'rebound' })
+		expect(s.actor).toBe(2)
+		// It misses too: the film is revealed, with no second line rebound
+		await game.command(2, { a: 'slot', i: slotFor(game, 2, false) })
+		expect(s.phase).toBe('reveal')
+		expect(s.teams.map((team) => team.score)).toEqual([POINTS.clean + POINTS.misplaced, 0, 0])
+	})
+
+	it('a line rebound nobody asks for ends in the reveal', async () => {
+		const { game, s, time } = await threeTeams()
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		await time.advance(REBOUND_OFFER_MS)
+		expect(s.phase).toBe('reveal')
+		expect(s.offer).toBeUndefined()
+		expect(s.timer).toBeUndefined()
+	})
+
+	it('a thief who misplaces offers the line to everyone else, the team in turn included', async () => {
+		const { game, s } = await threeTeams()
+		await game.command(1, { a: 'steal' })
+		await game.command(1, rightGuess(game))
+		await game.command(1, { a: 'slot', i: slotFor(game, 1, false) })
+		expect(s.offer?.from).toBe(1)
+		await game.command(0, { a: 'rebound' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'lineRebound'])
+	})
+
+	it('a screen that reloads during an offer still closes it on time', async () => {
+		const { game, time } = await threeTeams()
+		await game.command(0, { a: 'giveup' })
+		const again = steppedTime()
+		const restored = new Game({ tmdb: demoTmdb, ...again, random: seeded(7), played: new Set(), onChange: () => {} }, 'TEST1')
+		expect(await restored.restore(game.save())).toBe(true)
+		expect(restored.snap.phase).toBe('rebound')
+		await again.advance(REBOUND_OFFER_MS)
+		expect([restored.snap.phase, restored.snap.actor]).toEqual(['place', 0])
+		void time
 	})
 })
