@@ -1,9 +1,67 @@
 # Moviola
 
-Juego de adivinar películas por un fotograma, con línea de tiempo al estilo Hitster.
+Juego de adivinar películas por un fotograma, con línea de tiempo al estilo Hitster, rebotes y robos.
+La tele (o cualquier pantalla) ejecuta la partida y los móviles se unen con un QR como mandos de equipo o espectadores.
 
-Jugar: https://angelgarrido.github.io/Moviola/
+## Cómo está montado
 
-Necesita una clave gratuita de la API de TMDB, que cada jugador escribe en la pantalla inicial y se guarda solo en su navegador.
+| Parte | Dónde | Qué hace |
+| --- | --- | --- |
+| Web | `web/` (Vite + TypeScript, sin framework) | Pantalla, mando y espectador. El motor del juego (`src/game.ts`) solo corre en la pantalla |
+| API | `functions/src/api.ts` (Lambda con Function URL) | Crear sala, unirse y proxy de TMDB con la clave en el servidor |
+| Tiempo real | `sst.aws.Realtime` (IoT Core, MQTT por WebSocket) | La pantalla publica el estado; los mandos publican órdenes |
+| Autorizador | `functions/src/authorizer.ts` | Valida el token de sala y concede los temas según el papel |
+
+No hay base de datos: el backend firma tokens de sala (`sala + papel + caducidad`) y la partida vive en el navegador de la pantalla.
+
+Temas por sala, bajo `moviola/{stage}`:
+
+- `{sala}/state`: lo publica solo la pantalla, lo leen todos.
+- `{sala}/cmd`: lo publican los mandos, lo lee solo la pantalla.
+
+## Desplegar
+
+Cuenta AWS `760455536399`, perfil `moviola-temp`, región `eu-west-3`. Dominio: `moviola.agp.cat` en `prod` y `{stage}.moviola.agp.cat` en el resto.
+
+```bash
+aws sso login --profile moviola-temp
+npm install
+npx sst secret set TmdbKey <clave de TMDB> --stage dev
+npx sst secret set TokenSecret "$(openssl rand -hex 32)" --stage dev
+npx sst deploy --stage dev
+```
+
+Los secretos son por stage: hay que repetirlos con `--stage prod` antes del primer despliegue de producción.
+
+CloudFront, su certificado (us-east-1) y el registro DNS de Route 53 quedan fuera de `eu-west-3`; `npx sst remove --stage <stage>` lo borra todo igualmente.
+
+## Probar en local sin AWS
+
+```bash
+npm run demo   # http://localhost:5173/?demo
+```
+
+El modo demostración usa películas inventadas y un canal entre pestañas del mismo navegador: crea la partida en una pestaña y abre el enlace de unirse en otra.
+
+```bash
+npm test          # motor del juego, tokens y permisos
+npm run typecheck
+```
+
+## Reglas
+
+- Dos intentos para decir la película: 3 puntos a la primera vista, 2 con el plano abierto, 1 tras la moviola. Otra película de la misma saga asegura 1 punto.
+- Línea de tiempo: +2 si la colocas en el hueco correcto por año, y te la quedas.
+- Rebote de película: si el equipo falla, el siguiente tiene un intento por 2 puntos.
+- Rebote de línea: si la coloca mal, el siguiente puede colocarla en la suya (+2 y se la queda).
+- Robo: mientras otro equipo adivina, cualquiera puede pulsar ¡Robo! (2 por equipo y partida). Si acierta se lleva los puntos de la película y la coloca en su línea; cada fallo, de película o de línea, le resta 2. Durante un robo siguen valiendo los rebotes.
+
+## Pendiente
+
+- Nada de esto se ha desplegado todavía: `sst.config.ts`, el autorizador y la conexión MQTT del navegador están sin probar contra AWS.
+- Si la pantalla se recarga, la partida se pierde.
+- `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
+- Los identificadores de plataformas y estudios de `web/src/categories.ts` están sin verificar contra TMDB.
+- `index.html` de la raíz es la versión anterior de un solo archivo, que sigue publicada en GitHub Pages hasta que el dominio nuevo funcione.
 
 Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.

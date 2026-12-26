@@ -1,0 +1,453 @@
+// Pinta una instantánea del juego. La misma interfaz sirve para la pantalla, los mandos y
+// los espectadores: solo cambia qué controles se muestran, según a quién le toca actuar.
+import qrcode from 'qrcode-generator'
+import { imageUrl } from './api'
+import { CATEGORIES } from './categories'
+import { MOTION, confetti, replay } from './fx'
+import { type Game, MAX_TEAMS } from './game'
+import type { ChannelStatus } from './realtime'
+import type { Command, Fx, Options, Role, Snapshot, Team, Tmdb } from './types'
+
+export interface UiContext {
+	role: Role
+	/** Equipo del mando; null en la pantalla y en un espectador */
+	team: number | null
+	act: (team: number, cmd: Command) => void
+	search: Tmdb
+	/** Solo en la pantalla: acciones de sala de espera y corrección del marcador */
+	host?: Game
+	joinUrl?: string
+}
+
+const esc = (text: unknown) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const SKELETON = `
+<header class="marquee" id="marquee"></header>
+<div class="layout" id="layout">
+	<section class="stage">
+		<div class="screen closed" id="screen">
+			<div class="img" id="img"></div>
+			<div class="trailer" id="trailer"></div>
+			<div class="curtain left"></div><div class="curtain right"></div>
+			<div class="leader" id="leader" hidden><span id="leaderNumber"></span></div>
+			<div class="stamp" id="stamp" hidden></div>
+		</div>
+	</section>
+	<aside class="side">
+		<section class="seats" id="seats"></section>
+		<section class="panel" id="controls"></section>
+	</aside>
+</div>
+<section class="full" id="full" hidden></section>
+<div class="floats" id="floats"></div>`
+
+const KICKER: Record<string, string> = {
+	'guess:turn': 'Adivina', 'guess:rebound': 'Rebote para', 'guess:steal': 'Roba',
+	'place:turn': 'Coloca', 'place:stealLine': 'Coloca su robo', 'place:lineRebound': 'Rebote de línea para',
+	'reveal:turn': 'Turno de', 'pass:turn': 'Le toca a', 'loading:turn': 'Le toca a',
+}
+
+export function createUi(root: HTMLElement, ctx: UiContext) {
+	root.innerHTML = SKELETON
+	root.classList.add(`role-${ctx.role}`)
+	const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!
+	let snap: Snapshot | null = null
+	let status: ChannelStatus = 'online'
+	let lastFx = 0
+	let lastFrame = 0
+	let leaderRunning = false
+	let trailerKey = ''
+	let searchTimer = 0
+	let searchSeq = 0
+	const lastHtml = new Map<string, string>()
+
+	/** Solo toca el DOM si el HTML cambia: así no se pierden el foco ni las animaciones */
+	function setHtml(id: string, html: string) {
+		if (lastHtml.get(id) === html) return false
+		const target = $(id)
+		const typing = target.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.keep === '1'
+		if (typing) return false // se repinta al salir del campo (ver focusout)
+		lastHtml.set(id, html)
+		target.innerHTML = html
+		return true
+	}
+
+	/** ¿Puede este dispositivo actuar por ese equipo? La pantalla actúa por los equipos sin mando. */
+	const mine = (team: Team) => (ctx.role === 'pad' ? ctx.team === team.id : ctx.role === 'host' ? team.pads === 0 : false)
+
+	// ── Cabecera ────────────────────────────────────────────────────────────────
+
+	function renderMarquee(s: Snapshot) {
+		const actor = s.teams[s.actor]
+		const inGame = s.phase !== 'lobby' && s.phase !== 'end'
+		const myTurn = ctx.role === 'pad' && inGame && ctx.team === s.actor
+		const kicker = myTurn ? '¡Os toca!' : (KICKER[`${s.phase}:${s.kind}`] ?? '')
+		const me = ctx.role === 'pad' && ctx.team != null ? s.teams[ctx.team] : null
+		const round = inGame ? `Ronda ${Math.floor(s.turn / s.teams.length) + 1} de ${s.opts.rounds} · ` : ''
+		setHtml('marquee', `
+			<div class="brand">Moviola</div>
+			${inGame && actor ? `<div class="turn${myTurn ? ' mine' : ''}"><span class="kicker">${esc(kicker)}</span><span class="who"><span class="ava">${actor.avatar}</span>${esc(actor.name)}</span></div>` : '<div class="turn"></div>'}
+			<div class="meta">
+				${me ? `<span class="me" style="--c:${me.color}">${me.avatar} ${esc(me.name)}</span>` : ''}
+				<span>${round}Sala <b>${esc(s.room)}</b></span>
+				<span class="dot ${status}" title="${status === 'online' ? 'Conectado' : 'Sin conexión'}"></span>
+				${ctx.role === 'host' && 'requestFullscreen' in document.documentElement ? '<button class="ghost small" data-ui="fullscreen">Pantalla completa</button>' : ''}
+			</div>`)
+	}
+
+	// ── Escenario ───────────────────────────────────────────────────────────────
+
+	async function runLeader() {
+		leaderRunning = true
+		$('leader').hidden = false
+		for (const n of [3, 2, 1]) {
+			$('leaderNumber').textContent = String(n)
+			await wait(330)
+		}
+		$('leader').hidden = true
+		leaderRunning = false
+		if (snap && snap.phase !== 'loading' && snap.phase !== 'pass') $('screen').classList.remove('closed')
+	}
+
+	function renderStage(s: Snapshot, previous: Snapshot | null) {
+		const screen = $('screen')
+		const img = $('img')
+		const enteringGuess = s.phase === 'guess' && previous?.phase !== 'guess' && previous?.phase !== 'place'
+		if (s.phase === 'loading' || s.phase === 'pass') screen.classList.add('closed')
+		else if (enteringGuess && MOTION && previous) void runLeader()
+		else if (!leaderRunning) screen.classList.remove('closed')
+
+		if (s.frame && s.frame.n !== lastFrame) {
+			lastFrame = s.frame.n
+			img.style.backgroundImage = `url("${imageUrl(s.frame.path, 'w1280')}")`
+			img.style.backgroundSize = s.frame.zoomed ? '260%' : 'cover'
+			img.style.backgroundPosition = s.frame.zoomed ? s.frame.pos : 'center'
+			replay(img, 'in')
+		}
+		if (!s.frame) { img.style.backgroundImage = 'none'; lastFrame = 0 }
+
+		const key = s.trailer ? `${s.trailer.key}:${s.trailer.start}` : ''
+		if (key !== trailerKey) {
+			trailerKey = key
+			// Sin sonido y recortado: el recorte tapa el título que YouTube pinta sobre el vídeo
+			$('trailer').innerHTML = s.trailer
+				? `<iframe title="Pista de vídeo" allow="autoplay; encrypted-media" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(s.trailer.key)}?autoplay=1&mute=1&controls=0&disablekb=1&playsinline=1&rel=0&iv_load_policy=3&start=${s.trailer.start}"></iframe>`
+				: ''
+		}
+	}
+
+	// ── Butacas (marcador) ──────────────────────────────────────────────────────
+
+	function renderSeats(s: Snapshot) {
+		const html = s.teams.map((team) => {
+			const pips = s.opts.steal ? `<span class="pips" title="Robos que le quedan">${'<i class="on"></i>'.repeat(team.steals)}${'<i></i>'.repeat(Math.max(0, s.opts.stealsPerTeam - team.steals))}</span>` : ''
+			const adjust = (delta: number, label: string) => ctx.host ? `<button class="adjust" data-ui="adjust" data-team="${team.id}" data-delta="${delta}" aria-label="${delta > 0 ? 'Sumar' : 'Quitar'} un punto a ${esc(team.name)}">${label}</button>` : ''
+			return `<div class="seat${team.id === s.actor && s.phase !== 'end' ? ' on' : ''}" data-seat="${team.id}" style="--c:${team.color}">
+				<div class="token">${team.avatar}</div>
+				<div class="who"><b>${esc(team.name)}</b><small>${team.timeline.length} en su línea${team.pads ? ` · ${team.pads} mando${team.pads > 1 ? 's' : ''}` : ''}</small>${pips}</div>
+				${adjust(-1, '−')}<strong class="score">${team.score}</strong>${adjust(1, '+')}
+			</div>`
+		}).join('')
+		setHtml('seats', html)
+	}
+
+	// ── Controles ───────────────────────────────────────────────────────────────
+
+	const actButton = (team: number, act: string, label: string, cls = 'ghost', extra = '') => `<button class="${cls}" data-act="${act}" data-team="${team}" ${extra}>${label}</button>`
+
+	function stealButtons(s: Snapshot) {
+		if (!s.guess?.stealable) return ''
+		return s.teams
+			.filter((team) => team.id !== s.actor && team.steals > 0 && mine(team))
+			.map((team) => `<button class="steal" data-act="steal" data-team="${team.id}" style="--c:${team.color}"><b>¡Robo!</b><small>${ctx.role === 'host' ? `${team.avatar} ${esc(team.name)} · ` : ''}${team.steals === 1 ? 'queda 1' : `quedan ${team.steals}`}</small></button>`)
+			.join('')
+	}
+
+	function guessHtml(s: Snapshot) {
+		const g = s.guess!
+		const actor = s.teams[s.actor]
+		const steals = stealButtons(s)
+		if (!mine(actor)) {
+			const where = actor.pads && ctx.role !== 'pad' ? ' desde su mando' : ''
+			return `<p class="status">${s.kind === 'steal' ? 'Roba' : 'Responde'} <b style="color:${actor.color}">${actor.avatar} ${esc(actor.name)}</b>${where}.</p><p class="msg" id="msg"></p>${steals ? `<div class="steals">${steals}</div>` : ''}`
+		}
+		const t = actor.id
+		const busy = g.hinting ? 'disabled' : ''
+		let body: string
+		if (!s.opts.aloud) {
+			body = `<label>¿Qué película es?<input id="guess" type="text" autocomplete="off" placeholder="Escribe el título y elige de la lista" data-team="${t}" ${busy}></label><ul class="sugg" id="sugg"></ul>`
+		} else if (!g.answer) {
+			body = `<p>Decid el título en voz alta y después comprobad la respuesta.</p>${actButton(t, 'show', 'Ver respuesta', 'primary wide', busy)}`
+		} else {
+			const first = s.kind === 'turn'
+			const next = s.teams[(s.owner + 1) % s.teams.length]
+			body = `<p class="answer">${esc(g.answer.title)}</p>${g.answer.saga ? `<p class="muted">Saga: ${esc(g.answer.saga)}</p>` : ''}
+				<div class="row">${actButton(t, 'judge', 'Acertó', 'primary', 'data-v="right"')}
+				${first && g.answer.saga ? actButton(t, 'judge', 'Solo la saga', 'ghost', 'data-v="saga"') : ''}
+				${first && s.opts.rebound && s.teams.length > 1 ? actButton(t, 'judge', `La acierta ${esc(next.name)}`, 'ghost', 'data-v="rebound"') : ''}
+				${actButton(t, 'judge', 'Falló', 'ghost', 'data-v="wrong"')}</div>`
+		}
+		const helps = `${g.canOpen ? actButton(t, 'open', 'Abrir plano') : ''}${g.canHint ? actButton(t, 'hint', '¡A la moviola!') : ''}${g.answer ? '' : actButton(t, 'giveup', s.kind === 'turn' ? 'No lo sé' : 'Paso', 'ghost', busy)}`
+		return `${body}<p class="msg" id="msg"></p><div class="row">${helps}</div>${steals ? `<div class="steals">${steals}</div>` : ''}`
+	}
+
+	function placeHtml(s: Snapshot) {
+		const p = s.place!
+		const actor = s.teams[s.actor]
+		const can = mine(actor)
+		const line = p.line.map((item) => 'card' in item
+			? `<div class="card"><span class="year">${item.card.year}</span><span>${esc(item.card.title)}</span></div>`
+			: can ? `<button class="slot" data-act="slot" data-team="${actor.id}" data-i="${item.slot}">${esc(item.label)}</button>` : '<div class="gap"></div>').join('')
+		return `<p class="${p.tone}">${esc(p.msg)}</p>
+			<p class="muted">${can ? esc(p.help) : `Coloca <b style="color:${actor.color}">${actor.avatar} ${esc(actor.name)}</b>${actor.pads && ctx.role !== 'pad' ? ' desde su mando' : ''}.`}</p>
+			<div class="strip" style="--c:${actor.color}">${line}</div>`
+	}
+
+	function revealHtml(s: Snapshot) {
+		const r = s.reveal!
+		const owner = s.teams[s.owner]
+		const canNext = ctx.role === 'host' || mine(owner)
+		return `<div class="reveal">${r.poster ? `<img alt="" src="${imageUrl(r.poster, 'w185')}">` : ''}
+			<div><h2>${esc(r.title)}</h2><p class="muted">Estrenada en ${r.year}${r.saga ? ` · ${esc(r.saga)}` : ''}</p>
+			${r.log.map((line) => `<p class="${line.tone}">${esc(line.text)}</p>`).join('')}</div></div>
+			${canNext ? actButton(owner.id, 'next', r.last ? 'Ver resultado' : 'Siguiente turno', 'primary wide') : ''}`
+	}
+
+	function passHtml(s: Snapshot) {
+		const actor = s.teams[s.actor]
+		return `<div class="clap"><div class="clap-top"></div><div class="clap-body"><small>Escena ${s.turn + 1} · le toca a</small><strong style="color:${actor.color}">${actor.avatar} ${esc(actor.name)}</strong></div></div>
+			${mine(actor) ? actButton(actor.id, 'ready', '¡Acción!', 'primary wide') : `<p class="status">Esperando a que ${esc(actor.name)} diga acción…</p>`}`
+	}
+
+	function renderControls(s: Snapshot) {
+		let html = ''
+		if (s.error) html = `<p class="bad">${esc(s.error)}</p>${ctx.role === 'host' ? actButton(s.actor, 'ready', 'Reintentar', 'primary wide') : ''}`
+		else if (s.phase === 'loading') html = '<div class="loading"><div class="reel"></div><p class="muted">Preparando la película…</p></div>'
+		else if (s.phase === 'guess') html = guessHtml(s)
+		else if (s.phase === 'place') html = placeHtml(s)
+		else if (s.phase === 'reveal') html = revealHtml(s)
+		else if (s.phase === 'pass') html = passHtml(s)
+		const repainted = setHtml('controls', html)
+		const msg = root.querySelector('#msg')
+		if (msg) msg.textContent = s.guess?.msg ?? ''
+		if (repainted && ctx.role !== 'viewer') root.querySelector<HTMLInputElement>('#guess:not([disabled])')?.focus({ preventScroll: true })
+	}
+
+	// ── Sala de espera y final ──────────────────────────────────────────────────
+
+	function optionsHtml(o: Options) {
+		const select = (key: keyof Options, label: string, options: [string | number | boolean, string][]) =>
+			`<label>${label}<select data-opt="${key}">${options.map(([value, text]) => `<option value="${value}"${String(o[key]) === String(value) ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`
+		const toggle = (key: keyof Options, label: string) => `<label class="check"><input type="checkbox" data-opt="${key}"${o[key] ? ' checked' : ''}> ${label}</label>`
+		return `<p class="muted">Categorías (se mezclan las que elijas)</p>
+			<div class="picks">${CATEGORIES.map((c, i) => `<button class="pick" data-ui="cat" data-i="${i}" aria-pressed="${o.cats.includes(i)}">${esc(c.name)}</button>`).join('')}</div>
+			<div class="row">
+				${select('rounds', 'Rondas por equipo', [[5, '5'], [8, '8'], [12, '12']])}
+				${select('zoom', 'Dificultad', [[false, 'Fotograma completo'], [true, 'Recorte ampliado']])}
+				${select('aloud', 'Respuesta', [[false, 'Escribir el título'], [true, 'En voz alta']])}
+				${select('trailer', 'Pista de 5 segundos', [[false, 'Ráfaga de fotogramas'], [true, 'Trozo del tráiler']])}
+			</div>
+			<div class="row checks">
+				${toggle('steal', 'Robo')}${select('stealsPerTeam', 'Robos por equipo', [[1, '1'], [2, '2'], [3, '3']])}
+				${toggle('rebound', 'Rebote de película')}${toggle('lineRebound', 'Rebote de línea')}
+			</div>`
+	}
+
+	function qrSvg(url: string) {
+		const qr = qrcode(0, 'M')
+		qr.addData(url)
+		qr.make()
+		return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })
+	}
+
+	function lobbyHtml(s: Snapshot) {
+		const teams = s.teams.map((team) => `<div class="seat" style="--c:${team.color}">
+				${ctx.host ? `<button class="token" data-ui="avatar" data-team="${team.id}" title="Cambiar personaje">${team.avatar}</button>` : `<div class="token">${team.avatar}</div>`}
+				${ctx.host ? `<input class="name" data-keep="1" data-ui="name" data-team="${team.id}" value="${esc(team.name)}" maxlength="28" aria-label="Nombre del equipo">` : `<div class="who"><b>${esc(team.name)}</b></div>`}
+				<small>${team.pads ? `${team.pads} mando${team.pads > 1 ? 's' : ''}` : 'sin mando'}</small>
+			</div>`).join('')
+		if (!ctx.host) {
+			const me = ctx.team != null ? s.teams[ctx.team] : null
+			return `<div class="panel"><h2>Sala ${esc(s.room)}</h2>
+				<p>${me ? `Sois <b style="color:${me.color}">${me.avatar} ${esc(me.name)}</b>. ` : ''}Esperando a que empiece la partida en la pantalla…</p>
+				<div class="seats">${teams}</div></div>`
+		}
+		return `<div class="lobby">
+			<div class="panel join">
+				<h2>Unirse con el móvil</h2>
+				<div class="qr">${ctx.joinUrl ? qrSvg(ctx.joinUrl) : ''}</div>
+				<p class="code">${esc(s.room)}</p>
+				<p class="muted">Escanead el código o entrad en <b>${esc((ctx.joinUrl ?? '').replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</b> y escribid el código de sala. Cada móvil elige ser mando de un equipo o espectador.</p>
+				<p class="muted">Los equipos sin mando juegan desde esta pantalla.</p>
+			</div>
+			<div class="panel">
+				<h2>Equipos</h2>
+				<div class="seats">${teams}</div>
+				<div class="row">
+					<button class="ghost" data-ui="addTeam"${s.teams.length >= MAX_TEAMS ? ' disabled' : ''}>Añadir equipo</button>
+					<button class="ghost" data-ui="removeTeam"${s.teams.length <= 1 ? ' disabled' : ''}>Quitar el último</button>
+				</div>
+				<h2>Partida</h2>
+				${optionsHtml(s.opts)}
+				${s.error ? `<p class="bad">${esc(s.error)}</p>` : ''}
+				<button class="primary wide big" data-ui="start">Empezar</button>
+			</div>
+		</div>`
+	}
+
+	function endHtml(s: Snapshot) {
+		const sorted = [...s.teams].sort((a, b) => b.score - a.score || b.timeline.length - a.timeline.length)
+		const top = Math.max(1, ...sorted.map((t) => t.score))
+		const tie = sorted.length > 1 && sorted[0].score === sorted[1].score && sorted[0].timeline.length === sorted[1].timeline.length
+		const title = sorted.length < 2 ? 'Fin de la partida' : tie ? '¡Empate!' : `Gana ${sorted[0].avatar} ${esc(sorted[0].name)}`
+		return `<div class="panel end">
+			<h2 class="winner" style="color:${tie ? 'inherit' : sorted[0].color}">${title}</h2>
+			<div class="podium">${sorted.map((team, i) => `<div class="bar" style="--c:${team.color};--w:${Math.max(6, Math.round((Math.max(0, team.score) / top) * 100))}%;--d:${i * 0.15}s"><i></i><div><span class="pos">${i + 1}º</span><span class="token">${team.avatar}</span><span><b>${esc(team.name)}</b> · ${team.score} puntos · ${team.timeline.length} películas</span></div></div>`).join('')}</div>
+			<h2>Líneas de tiempo</h2>
+			${s.teams.map((team) => `<p><b style="color:${team.color}">${team.avatar} ${esc(team.name)}</b><br><span class="muted">${team.timeline.map((c) => `${c.year} ${esc(c.title)}`).join(' · ')}</span></p>`).join('')}
+			${ctx.host ? '<div class="row"><button class="primary" data-ui="start">Jugar otra</button><button class="ghost" data-ui="lobby">Cambiar equipos o ajustes</button></div>' : ''}
+		</div>`
+	}
+
+	// ── Efectos ─────────────────────────────────────────────────────────────────
+
+	function playFx(s: Snapshot, effects: Fx[]) {
+		for (const fx of effects) {
+			const team = fx.team != null ? s.teams[fx.team] : undefined
+			const seat = fx.team != null ? root.querySelector<HTMLElement>(`[data-seat="${fx.team}"]`) : null
+			if (fx.kind === 'correct') { confetti(70, team?.color); replay(seat, 'jump') }
+			if (fx.kind === 'wrong') replay(seat, 'shake')
+			if (fx.kind === 'end') confetti(180)
+			if (fx.kind === 'steal' || fx.kind === 'rebound') {
+				const stamp = $('stamp')
+				stamp.textContent = fx.text ?? ''
+				stamp.style.setProperty('--c', team?.color ?? 'var(--amber)')
+				stamp.hidden = false
+				replay(stamp, 'slam')
+				setTimeout(() => { stamp.hidden = true }, 1900)
+			}
+			if (fx.kind === 'score' && seat && fx.text) {
+				replay(seat.querySelector('.score'), 'bump')
+				if (!MOTION) continue
+				const box = seat.getBoundingClientRect()
+				const float = document.createElement('span')
+				float.className = `float${fx.text.startsWith('-') ? ' neg' : ''}`
+				float.textContent = fx.text
+				float.style.left = `${box.right - 70}px`
+				float.style.top = `${box.top}px`
+				$('floats').append(float)
+				setTimeout(() => float.remove(), 1300)
+			}
+		}
+	}
+
+	// ── Entrada del usuario ─────────────────────────────────────────────────────
+
+	root.addEventListener('click', (event) => {
+		const button = (event.target as HTMLElement).closest<HTMLElement>('button')
+		if (!button || !snap) return
+		const data = button.dataset
+		if (data.act) {
+			const team = Number(data.team)
+			const cmd = (data.act === 'guess' ? { a: 'guess', id: Number(data.id), title: data.title ?? '' }
+				: data.act === 'slot' ? { a: 'slot', i: Number(data.i) }
+				: data.act === 'judge' ? { a: 'judge', v: data.v }
+				: { a: data.act }) as Command
+			return ctx.act(team, cmd)
+		}
+		const host = ctx.host
+		if (data.ui === 'fullscreen') {
+			const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+			return void done.catch(() => {})
+		}
+		if (!host) return
+		if (data.ui === 'adjust') host.adjustScore(Number(data.team), Number(data.delta))
+		if (data.ui === 'avatar') host.cycleAvatar(Number(data.team))
+		if (data.ui === 'addTeam') host.addTeam()
+		if (data.ui === 'removeTeam') host.removeLastTeam()
+		if (data.ui === 'start') void host.start()
+		if (data.ui === 'lobby') host.backToLobby()
+		if (data.ui === 'cat') {
+			const index = Number(data.i)
+			const cats = snap.opts.cats.includes(index) ? snap.opts.cats.filter((c) => c !== index) : [...snap.opts.cats, index]
+			host.setOptions({ cats })
+		}
+	})
+
+	root.addEventListener('change', (event) => {
+		const field = event.target as HTMLInputElement | HTMLSelectElement
+		if (!ctx.host) return
+		if (field.dataset.ui === 'name') return ctx.host.renameTeam(Number(field.dataset.team), field.value)
+		const key = field.dataset.opt as keyof Options | undefined
+		if (!key) return
+		const value = field instanceof HTMLInputElement && field.type === 'checkbox' ? field.checked
+			: field.value === 'true' ? true : field.value === 'false' ? false : Number(field.value)
+		ctx.host.setOptions({ [key]: value })
+	})
+
+	// Un campo de nombre con foco aplaza el repintado: se pone al día al salir de él
+	root.addEventListener('focusout', () => setTimeout(() => snap && paint(snap, snap), 0))
+
+	root.addEventListener('input', (event) => {
+		const input = event.target as HTMLInputElement
+		if (input.id !== 'guess') return
+		clearTimeout(searchTimer)
+		const query = input.value.trim()
+		const list = root.querySelector('#sugg')
+		if (query.length < 2) { if (list) list.innerHTML = ''; return }
+		searchTimer = window.setTimeout(async () => {
+			const seq = ++searchSeq
+			const data = await ctx.search('/search/movie', { query, language: 'es-ES', include_adult: false }).catch(() => ({ results: [] }))
+			const target = root.querySelector('#sugg')
+			if (seq !== searchSeq || !target) return
+			const seen = new Set<string>()
+			// Sin año en la lista: sería una pista para la línea de tiempo
+			target.innerHTML = (data.results ?? [])
+				.filter((m: any) => m.title && !seen.has(m.title.toLowerCase()) && seen.add(m.title.toLowerCase()))
+				.slice(0, 5)
+				.map((m: any) => `<li><button data-act="guess" data-team="${esc(input.dataset.team)}" data-id="${m.id}" data-title="${esc(m.title)}">${esc(m.title)}</button></li>`)
+				.join('')
+		}, 300)
+	})
+
+	// ── Pintado ─────────────────────────────────────────────────────────────────
+
+	function paint(s: Snapshot, previous: Snapshot | null) {
+		const actor = s.teams[s.actor]
+		const inGame = s.phase !== 'lobby' && s.phase !== 'end'
+		root.style.setProperty('--team', inGame && actor ? actor.color : 'var(--amber)')
+		root.dataset.phase = s.phase
+		root.classList.toggle('my-turn', ctx.role === 'pad' && inGame && ctx.team === s.actor)
+		$('layout').hidden = !inGame
+		$('full').hidden = inGame
+		renderMarquee(s)
+		if (inGame) {
+			renderStage(s, previous)
+			renderSeats(s)
+			renderControls(s)
+		} else {
+			$('screen').classList.add('closed')
+			setHtml('full', s.phase === 'lobby' ? lobbyHtml(s) : endHtml(s))
+			lastHtml.delete('controls')
+		}
+	}
+
+	return {
+		update(s: Snapshot) {
+			if (snap && s.room === snap.room && s.v < snap.v) return // llegó atrasada
+			const previous = snap
+			snap = s
+			paint(s, previous)
+			const fresh = (s.fx ?? []).filter((fx) => fx.id > lastFx)
+			if (fresh.length) {
+				lastFx = Math.max(...fresh.map((fx) => fx.id))
+				if (previous) playFx(s, fresh) // al entrar a mitad de partida no se reproducen efectos viejos
+			}
+		},
+		setStatus(next: ChannelStatus) {
+			status = next
+			if (snap) renderMarquee(snap)
+		},
+	}
+}

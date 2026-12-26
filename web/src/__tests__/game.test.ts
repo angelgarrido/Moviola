@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest'
+import { demoTmdb } from '../demo'
+import { Game, POINTS, lineItems } from '../game'
+import type { Options, Snapshot } from '../types'
+
+/** Azar determinista para que cada prueba sea repetible */
+function seeded(seed: number) {
+	return () => {
+		seed = (seed * 1664525 + 1013904223) % 4294967296
+		return seed / 4294967296
+	}
+}
+
+async function newGame(options: Partial<Options> = {}, teams = 2) {
+	const snapshots: Snapshot[] = []
+	const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), onChange: (s) => snapshots.push(s) }, 'TEST1')
+	while (game.snap.teams.length < teams) game.addTeam()
+	game.setOptions({ rounds: 3, ...options })
+	await game.start()
+	return { game, snapshots, s: game.snap }
+}
+
+/** La película secreta del turno, leída del estado privado solo para las pruebas */
+const secret = (game: Game) => (game as any).current.movie as { id: number; title: string; year: number }
+const wrongGuess = (game: Game) => ({ a: 'guess' as const, id: 9999, title: `No es ${secret(game).title}` })
+const rightGuess = (game: Game) => ({ a: 'guess' as const, id: secret(game).id, title: secret(game).title })
+
+function slotFor(game: Game, teamId: number, fits: boolean) {
+	const { year } = secret(game)
+	const line = game.snap.teams[teamId].timeline
+	const right = line.filter((c) => c.year <= year).length
+	if (fits) return right
+	return right === 0 ? line.length : 0
+}
+
+describe('preparación', () => {
+	it('crea equipos con nombre, color y personaje distintos', async () => {
+		const { s } = await newGame({}, 4)
+		expect(new Set(s.teams.map((t) => t.name)).size).toBe(4)
+		expect(new Set(s.teams.map((t) => t.color)).size).toBe(4)
+		expect(new Set(s.teams.map((t) => t.avatar)).size).toBe(4)
+	})
+
+	it('empieza con una carta por equipo y el primer equipo adivinando', async () => {
+		const { s } = await newGame()
+		expect(s.phase).toBe('guess')
+		expect(s.teams.every((t) => t.timeline.length === 1 && t.steals === 2)).toBe(true)
+		expect([s.owner, s.actor, s.kind]).toEqual([0, 0, 'turn'])
+		expect(s.frame?.path).toBeTruthy()
+	})
+
+	it('no publica el título ni el año antes de revelar', async () => {
+		const { game, snapshots } = await newGame()
+		const { title } = secret(game)
+		expect(JSON.stringify(snapshots.at(-1))).not.toContain(`"${title}"`)
+	})
+})
+
+describe('turno normal', () => {
+	it('acertar a la primera y colocar bien da 3 + 2 y la carta', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn'])
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, true) })
+		expect(s.phase).toBe('reveal')
+		expect(s.teams[0].score).toBe(POINTS.clean + POINTS.placed)
+		expect(s.teams[0].timeline).toHaveLength(2)
+		expect(s.reveal?.title).toBeTruthy()
+	})
+
+	it('ignora las órdenes de un equipo que no tiene el control', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(1, rightGuess(game))
+		expect(s.phase).toBe('guess')
+	})
+
+	it('otra película de la misma saga asegura el punto de saga', async () => {
+		const { game, s } = await newGame({ steal: false, rebound: false, lineRebound: false, rounds: 12 })
+		// avanza hasta un turno cuya película pertenezca a la saga de prueba (ids múltiplos de 4)
+		while (secret(game).id % 4 !== 0) {
+			await game.command(s.actor, { a: 'giveup' })
+			await game.command(s.actor, { a: 'slot', i: slotFor(game, s.actor, false) })
+			await game.command(0, { a: 'next' })
+			if (s.phase === 'pass') await game.command(s.actor, { a: 'ready' })
+		}
+		const owner = s.owner
+		const before = s.teams[owner].score
+		const sibling = secret(game).id === 4 ? 8 : 4
+		await game.command(owner, { a: 'guess', id: sibling, title: 'Otra de la saga' })
+		expect(s.guess?.msg).toContain('misma saga')
+		await game.command(owner, { a: 'giveup' })
+		await game.command(owner, { a: 'slot', i: slotFor(game, owner, false) })
+		expect(s.teams[owner].score).toBe(before + POINTS.saga)
+	})
+})
+
+describe('rebote de película', () => {
+	it('tras dos fallos el siguiente equipo tiene un intento que vale 2', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, wrongGuess(game))
+		await game.command(0, wrongGuess(game))
+		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 1, 'rebound'])
+		await game.command(1, rightGuess(game))
+		expect(s.teams[1].score).toBe(POINTS.rebound)
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'turn']) // el dueño del turno sigue colocando
+	})
+
+	it('si el rebote también falla nadie puntúa la película', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, { a: 'giveup' })
+		await game.command(1, { a: 'giveup' })
+		expect(s.teams.map((t) => t.score)).toEqual([0, 0])
+		expect(s.phase).toBe('place')
+	})
+})
+
+describe('rebote de línea', () => {
+	it('si el dueño coloca mal, el siguiente puede quedársela', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 1, 'lineRebound'])
+		await game.command(1, { a: 'slot', i: slotFor(game, 1, true) })
+		expect(s.phase).toBe('reveal')
+		expect(s.teams[0].score).toBe(POINTS.clean) // conserva los puntos de adivinar
+		expect(s.teams[1].score).toBe(POINTS.placed)
+		expect(s.teams[1].timeline).toHaveLength(2)
+	})
+})
+
+describe('robo', () => {
+	it('el ladrón que acierta se lleva la película y coloca en su línea', async () => {
+		const { game, s } = await newGame()
+		await game.command(1, { a: 'steal' })
+		expect([s.actor, s.kind, s.teams[1].steals]).toEqual([1, 'steal', 1])
+		await game.command(0, rightGuess(game)) // el dueño ya no puede responder
+		expect(s.phase).toBe('guess')
+		await game.command(1, rightGuess(game))
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 1, 'stealLine'])
+		await game.command(1, { a: 'slot', i: slotFor(game, 1, true) })
+		expect(s.teams[1].score).toBe(POINTS.clean + POINTS.placed)
+		expect(s.teams[0].score).toBe(0)
+		expect(s.teams[1].timeline).toHaveLength(2)
+	})
+
+	it('fallar el robo resta 2 y devuelve el turno a su dueño con sus intentos', async () => {
+		const { game, s } = await newGame()
+		await game.command(0, wrongGuess(game))
+		await game.command(1, { a: 'steal' })
+		await game.command(1, wrongGuess(game))
+		expect(s.teams[1].score).toBe(POINTS.stealPenalty)
+		expect([s.phase, s.actor, s.kind, s.guess?.triesLeft]).toEqual(['guess', 0, 'turn', 1])
+	})
+
+	it('el ladrón que coloca mal pierde 2 y la línea rebota al siguiente', async () => {
+		const { game, s } = await newGame()
+		await game.command(1, { a: 'steal' })
+		await game.command(1, rightGuess(game))
+		await game.command(1, { a: 'slot', i: slotFor(game, 1, false) })
+		expect(s.teams[1].score).toBe(POINTS.clean + POINTS.stealPenalty)
+		expect([s.phase, s.actor, s.kind]).toEqual(['place', 0, 'lineRebound'])
+	})
+
+	it('los robos se agotan y no se puede robar durante un rebote', async () => {
+		const { game, s } = await newGame({ stealsPerTeam: 1 })
+		await game.command(1, { a: 'steal' })
+		await game.command(1, wrongGuess(game))
+		await game.command(1, { a: 'steal' })
+		expect([s.actor, s.teams[1].steals]).toEqual([0, 0])
+		await game.command(0, { a: 'giveup' })
+		expect(s.kind).toBe('rebound')
+		expect(s.guess?.stealable).toBe(false)
+	})
+
+	it('tras un robo fallido el dueño puede fallar y sigue habiendo rebote', async () => {
+		const { game, s } = await newGame()
+		await game.command(1, { a: 'steal' })
+		await game.command(1, { a: 'giveup' })
+		await game.command(0, { a: 'giveup' })
+		expect([s.phase, s.actor, s.kind]).toEqual(['guess', 1, 'rebound'])
+	})
+})
+
+describe('voz alta', () => {
+	it('enseña la respuesta y el grupo decide', async () => {
+		const { game, s } = await newGame({ aloud: true, steal: false })
+		await game.command(0, rightGuess(game)) // escribir no vale en voz alta
+		expect(s.phase).toBe('guess')
+		await game.command(0, { a: 'show' })
+		expect(s.guess?.answer?.title).toBe(secret(game).title)
+		await game.command(0, { a: 'judge', v: 'rebound' })
+		expect(s.teams[1].score).toBe(POINTS.rebound)
+		expect([s.phase, s.actor]).toEqual(['place', 0])
+	})
+})
+
+describe('pista y fin de partida', () => {
+	it('la moviola deja el acierto en 1 punto', async () => {
+		const { game, s } = await newGame({ steal: false })
+		await game.command(0, { a: 'hint' })
+		expect(s.guess?.hinting).toBe(false)
+		await game.command(0, rightGuess(game))
+		await game.command(0, { a: 'slot', i: slotFor(game, 0, false) })
+		expect(s.teams[0].score).toBe(POINTS.hinted)
+	})
+
+	it('pasa por la claqueta entre turnos y termina tras las rondas', async () => {
+		const { game, s } = await newGame({ steal: false, rebound: false, lineRebound: false, rounds: 1 })
+		for (const team of [0, 1]) {
+			expect(s.owner).toBe(team)
+			await game.command(team, { a: 'giveup' })
+			await game.command(team, { a: 'slot', i: 0 })
+			await game.command(team, { a: 'next' })
+			if (team === 0) {
+				expect([s.phase, s.actor]).toEqual(['pass', 1])
+				await game.command(1, { a: 'ready' })
+			}
+		}
+		expect(s.phase).toBe('end')
+	})
+})
+
+describe('huecos de la línea de tiempo', () => {
+	it('no ofrece hueco entre dos cartas del mismo año', () => {
+		const labels = lineItems([{ year: 2020, title: 'A' }, { year: 2020, title: 'B' }, { year: 2021, title: 'C' }])
+			.flatMap((item) => ('slot' in item ? [item.label] : []))
+		expect(labels).toEqual(['Antes de 2020', 'Entre 2020 y 2021', 'Después de 2021'])
+	})
+})
