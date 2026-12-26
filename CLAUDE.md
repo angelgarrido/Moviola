@@ -30,7 +30,7 @@ Party game where you guess the movie from a single frame. A small SST app: `web/
 - **`main` is protected.** Never commit or push to it directly: create a branch, then open a PR (see "Branches, commits and PRs").
 - **It's a group game: talking, shouting the answer and stealing.** Voice-aloud mode («en voz alta») is the default and stays; typing on the phone is the alternative, not the other way round.
 - **The host screen is the only source of truth.** Pads and viewers only draw the `Snapshot` and send `Command`s; they never decide anything.
-- **The snapshot is public inside the room.** Never put the movie's title or year in it before the `reveal` phase. Secrets live in the turn's private state (`Turn` in `game.ts`).
+- **The snapshot is public inside the room.** Never put the movie's year in it before the `reveal` phase, and the title only once nobody can guess any more: when a rival uncovers it, or from the placement on (`place.title`). Secrets live in the turn's private state (`Turn` in `game.ts`).
 - **The engine (`web/src/game.ts`) never touches the DOM or the network.** Everything comes in through `Deps` (`tmdb`, `sleep`, `random`, `onChange`). Every new game rule gets a test in `web/src/__tests__/game.test.ts`.
 - **Tests live in `__tests__/`** next to the code they test.
 - **Update `README.md` in the same change** when a rule, command, deployment step or open item changes.
@@ -84,7 +84,7 @@ Without an issue, leave out the number (`fix/steal-after-rebound`). Branch names
 - **Bugs:** reproduce first, with a test that fails before the fix and passes after (see "Prove, don't infer").
 - **Use the lowest level that gives confidence.** Rules and scoring are unit tests on `Game` with `demoTmdb`, `seeded` random and `sleep` that resolves at once. Tokens and topic grants are unit tests in `functions/src/__tests__/`. Check UI and real-time behaviour by hand in `npm run demo`.
 - **Deterministic tests only:** no real timers, no network, no `Math.random`. Inject everything through `Deps`.
-- **Assertions that mean something:** check the exact score, phase, timeline and `actor` after the command. Also check what must *not* happen: for example, no title or year in the snapshot before `reveal`, and no points for the wrong team. A test that would still pass with a wrong implementation is not a test.
+- **Assertions that mean something:** check the exact score, phase, timeline and `actor` after the command. Also check what must *not* happen: for example, no year in the snapshot before `reveal` and no title while someone can still guess, and no points for the wrong team. A test that would still pass with a wrong implementation is not a test.
 - **Edge cases as parameterised cases** (`it.each`) under one `describe`, not one test per input value.
 - **Test names describe the behaviour, in English** (`'a failed steal costs 2 and returns the turn to its owner'`). Existing Spanish names stay until those tests are touched.
 - **Never weaken, skip or delete a test to make a change pass.** If a test is wrong, say so and fix it as part of the change.

@@ -20,7 +20,8 @@ export function tvLine(s: Snapshot): Narration | null {
 		const mark = s.place.tone === 'good' ? '✓ ' : s.place.tone === 'bad' ? '✗ ' : ''
 		const next = s.kind === 'lineRebound' ? `rebote de línea para ${actor}` : `ahora coloca ${actor}`
 		const result = s.place.msg.replace(/\.$/, '') // the log line's period would sit oddly before «·»
-		return { text: `${mark}${result ? `${result} · ` : ''}${next}`, tone: s.place.tone }
+		const title = s.place.title ? `«${s.place.title}» · ` : ''
+		return { text: `${title}${mark}${result ? `${result} · ` : ''}${next}`, tone: s.place.tone }
 	}
 	if (s.phase === 'guess' && s.guess) {
 		const g = s.guess

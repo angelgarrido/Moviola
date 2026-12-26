@@ -100,6 +100,8 @@ export interface Snapshot {
 		line: LineItem[]
 		/** The gap the placing team is pointing at, so the room can see and argue before it is placed */
 		aim?: number
+		/** The movie's title, public once the guessing is over; the year stays secret until the reveal */
+		title?: string
 	}
 	/** The clock counting now (the bar and the ticking): the team in turn's, or the rebound's or thief's. Times in ms. */
 	timer?: { total: number; elapsed: number; running: boolean }

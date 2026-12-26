@@ -421,13 +421,15 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const actor = s.teams[s.actor]
 		const can = mine(actor)
 		const aimed = p.line.find((item) => 'slot' in item && item.slot === p.aim)
+		// Nobody can guess any more, so the room may know which film it was; the year is still to place
+		const placeTitle = p.title ? `<p class="place-title">«${esc(p.title)}»</p>` : ''
 		const aimLabel = aimed && 'label' in aimed ? aimed.label : ''
 		if (!can) {
 			// The whole line at a glance, with the gap the team is pointing at
 			const row = p.line.map((item) => 'card' in item
 				? `<div class="chip"><b>${item.card.year}</b><small>${esc(item.card.title)}</small></div>`
 				: `<div class="mark${item.slot === p.aim ? ' aimed' : ''}">${item.slot === p.aim ? '<i>?</i>' : ''}</div>`).join('')
-			return `<p class="${p.tone}">${esc(p.msg)}</p>
+			return `${placeTitle}<p class="${p.tone}">${esc(p.msg)}</p>
 				<p class="muted">Coloca <b style="color:${actor.color}">${esc(actor.name)}</b>${actor.pads && ctx.role !== 'pad' ? ' desde su mando' : ''}.</p>
 				${aimLabel ? `<p class="aim-label" style="--c:${actor.color}">¿${esc(aimLabel)}?</p>` : ''}
 				<div class="line-row" style="--c:${actor.color}">${row}</div>`
@@ -436,7 +438,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			? `<div class="card"><span class="year">${item.card.year}</span><span>${esc(item.card.title)}</span></div>`
 			: `<button class="slot${item.slot === p.aim ? ' aimed' : ''}" data-act="aim" data-team="${actor.id}" data-i="${item.slot}" aria-pressed="${item.slot === p.aim}">${esc(item.label)}</button>`).join('')
 		const confirm = p.aim != null ? actButton(actor.id, 'slot', 'Colocar aquí', 'primary wide', `data-i="${p.aim}"`) : '<p class="muted">Tocad un hueco para elegirlo; la pantalla lo enseña a todos antes de colocar.</p>'
-		return `<p class="${p.tone}">${esc(p.msg)}</p>
+		return `${placeTitle}<p class="${p.tone}">${esc(p.msg)}</p>
 			<p class="muted">${esc(p.help)}</p>
 			<div class="strip" style="--c:${actor.color}">${line}</div>
 			${confirm}
