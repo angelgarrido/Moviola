@@ -81,7 +81,7 @@ async function host(session: Session) {
 		if (snapshot.phase === 'lobby') saveOptions(snapshot.opts)
 	}
 	const tmdb = DEMO ? makeTmdb(session.token) : cachedDiscover(makeTmdb(session.token), browserStorage())
-	const game = new Game({ tmdb, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), random: Math.random, played: playedMovies(), onChange: publish }, session.room)
+	const game = new Game({ tmdb, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => performance.now(), random: Math.random, played: playedMovies(), onChange: publish }, session.room)
 	game.setOptions(loadOptions())
 	if (DEMO) Object.assign(window, { moviola: game }) // para curiosear y para las pruebas de navegador
 

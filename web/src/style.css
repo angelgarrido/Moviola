@@ -384,6 +384,37 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .clue-poster.blur-2 img { filter: blur(26px) saturate(1.2); }
 .clue-poster.blur-1 img { filter: blur(11px); }
 .clue-poster.blur-0 img { filter: blur(3px); }
+
+/* Timed poster: one 15-second reveal, synced to the screen's clock (--elapsed, negative) and paused
+   when a team stops it (--clock). With reduced motion none of this runs and the stepped blur above shows. */
+.clue-poster.timed { position: relative; }
+.fx-pixels canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(7, 1fr); }
+.tiles i { background: #1b2740; box-shadow: inset 0 0 0 1px #05070c; }
+.spot { position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 200vmax rgba(5, 7, 12, .97); }
+.timebar { width: min(60%, 420px); height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; flex: none; }
+.timebar i { display: block; height: 100%; background: linear-gradient(90deg, var(--red), var(--amber)); transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+	.clue-poster.timed img { filter: none; transition: none; }
+	.timed .go, .timebar .go { animation-duration: 15s; animation-timing-function: linear; animation-fill-mode: both;
+		animation-delay: calc(var(--d, 0s) + var(--elapsed, 0ms)); animation-play-state: var(--clock, running); }
+	.fx-blur img.go { animation-name: posterBlur; }
+	.fx-pixels img { visibility: hidden; } /* the canvas draws it */
+	.fx-pixels.done img { visibility: visible; } /* time is up: the poster itself */
+	.tiles i.go { animation-name: tileOff; animation-duration: .5s; }
+	.spot.go { animation-name: spotWander; }
+	.timebar i.go { animation-name: drain; }
+}
+@keyframes posterBlur { from { filter: blur(40px) saturate(1.3); } to { filter: blur(0); } }
+@keyframes tileOff { to { opacity: 0; transform: scale(.6) rotate(8deg); } }
+@keyframes spotWander {
+	0% { transform: translate(-110%, -130%) scale(.55); } 25% { transform: translate(5%, -40%) scale(.75); }
+	50% { transform: translate(-80%, 15%) scale(1.05); } 75% { transform: translate(-25%, -70%) scale(1.7); } 100% { transform: translate(-50%, -50%) scale(4.5); }
+}
+@keyframes drain { to { transform: scaleX(0); } }
+/* On the phone, against the clock: the button to stop it can't be missed */
+button.stop { font-size: 26px; padding: 20px; animation: stopPulse .9s ease-in-out infinite; }
+@keyframes stopPulse { 50% { transform: scale(1.04); box-shadow: 0 0 34px -4px var(--hot); } }
 .clue-cast { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2cqw; margin: 0; padding: 0; }
 .clue-cast li { position: relative; width: 13cqw; display: flex; flex-direction: column; align-items: center; gap: 1cqh; animation: clueIn .5s ease-out both; }
 .clue-cast img, .clue-cast .no-photo { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: #1b2740; box-shadow: 0 0 0 2px var(--line); }
