@@ -26,8 +26,9 @@ export default $config({
 		// `{app}/{stage}`: aísla los temas de cada despliegue en el endpoint IoT compartido de la cuenta
 		const topicPrefix = `${$app.name}/${$app.stage}`
 
-		const tmdbKey = new sst.Secret('TmdbKey')
-		const tokenSecret = new sst.Secret('TokenSecret')
+		// Secretos: se cargan desde `.secrets` con `npm run secrets:load` (ver `.secrets.template`)
+		const tmdbKey = new sst.Secret('SecretTmdbApiKey')
+		const tokenSecret = new sst.Secret('SecretRoomTokenKey')
 
 		const realtime = new sst.aws.Realtime('Realtime', {
 			authorizer: { handler: 'functions/src/authorizer.handler', link: [tokenSecret] },

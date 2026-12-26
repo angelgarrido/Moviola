@@ -18,12 +18,12 @@ const json = (statusCode: number, body: unknown, headers: Record<string, string>
 
 function issue(room: string, role: Role) {
 	const exp = Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS
-	return { room, role, token: signToken({ room, role, exp }, Resource.TokenSecret.value) }
+	return { room, role, token: signToken({ room, role, exp }, Resource.SecretRoomTokenKey.value) }
 }
 
 function bearer(event: APIGatewayProxyEventV2) {
 	const header = event.headers.authorization ?? ''
-	return header.startsWith('Bearer ') ? verifyToken(header.slice(7), Resource.TokenSecret.value) : null
+	return header.startsWith('Bearer ') ? verifyToken(header.slice(7), Resource.SecretRoomTokenKey.value) : null
 }
 
 /** Papel pedido en el cuerpo; un cuerpo ilegible se trata como mando */
@@ -40,7 +40,7 @@ async function proxyTmdb(path: string, event: APIGatewayProxyEventV2): Promise<A
 	if (!bearer(event)) return json(401, { error: 'Falta un token de sala válido' })
 	const query = new URLSearchParams(event.rawQueryString)
 	query.delete('api_key')
-	query.set('api_key', Resource.TmdbKey.value)
+	query.set('api_key', Resource.SecretTmdbApiKey.value)
 	const response = await fetch(`https://api.themoviedb.org/3/${path}?${query}`)
 	return {
 		statusCode: response.status,

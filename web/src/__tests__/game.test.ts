@@ -15,7 +15,7 @@ async function newGame(options: Partial<Options> = {}, teams = 2) {
 	const snapshots: Snapshot[] = []
 	const game = new Game({ tmdb: demoTmdb, sleep: async () => {}, random: seeded(7), onChange: (s) => snapshots.push(s) }, 'TEST1')
 	while (game.snap.teams.length < teams) game.addTeam()
-	game.setOptions({ rounds: 3, ...options })
+	game.setOptions({ rounds: 3, aloud: false, ...options })
 	await game.start()
 	return { game, snapshots, s: game.snap }
 }

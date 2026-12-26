@@ -1,7 +1,9 @@
 // Identidad de los equipos: color, personaje y un nombre gracioso por defecto (se puede cambiar).
+import { CHARACTERS } from './characters'
 
 export const TEAM_COLORS = ['#ff5d5d', '#4da3ff', '#3ecf8e', '#c77dff', '#ffb347', '#ff7ac6']
-export const AVATARS = ['🤖', '👽', '🧙', '🦖', '🧛', '🤠', '🦸', '🧟', '🥷', '🐙', '🦈', '👻']
+/** Personajes disponibles (ver `characters.ts`) */
+export const AVATARS: string[] = [...CHARACTERS]
 
 const FUNNY_NAMES = [
 	'Palomiteros Anónimos', 'Los Spoilers', 'Butaca Rota', 'Los del Fondo', 'Corten y Peguen', 'Sin Subtítulos',
