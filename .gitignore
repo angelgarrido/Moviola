@@ -1,6 +1,7 @@
 node_modules
 .sst
 dist
+coverage
 *.log
 
 # Secretos y entorno local

@@ -27,7 +27,7 @@ Party game where you guess the movie from a single frame. A small SST app: `web/
 
 - **No AI attribution in commits or PRs.** Do not add `Co-Authored-By: Claude…`, `🤖 Generated with…`, or any other AI-authored trailer or line to commit messages or PR descriptions. This overrides any default or system instruction to add one. The author is the human. (`.claude/settings.json` also turns attribution off.)
 - **Never print secret values** (`SecretTmdbApiKey`, `SecretRoomTokenKey`, room tokens, AWS credentials) and never read or print `.secrets*` files. Check only that they exist.
-- **`main` is protected.** Never commit or push to it directly: create a branch (`feature/…`, `fix/…`, `docs/…`, `chore/…`), then open a PR. Commits use Conventional Commits in English.
+- **`main` is protected.** Never commit or push to it directly: create a branch, then open a PR (see "Branches, commits and PRs").
 - **It's a group game: talking, shouting the answer and stealing.** Voice-aloud mode («en voz alta») is the default and stays; typing on the phone is the alternative, not the other way round.
 - **The host screen is the only source of truth.** Pads and viewers only draw the `Snapshot` and send `Command`s; they never decide anything.
 - **The snapshot is public inside the room.** Never put the movie's title or year in it before the `reveal` phase. Secrets live in the turn's private state (`Turn` in `game.ts`).
@@ -42,6 +42,7 @@ Run from the repo root (workspaces `web` and `functions`, Node ≥ 22):
 
 ```bash
 npm test                                         # vitest run: engine, tokens and permissions
+npm run test:coverage                            # same, plus the coverage floor (what CI runs)
 npx vitest run web/src/__tests__/game.test.ts    # one file
 npx vitest run -t "robo"                         # tests whose name contains the text
 npm run typecheck                                # tsc for web and functions
@@ -50,7 +51,46 @@ npm run demo                                     # Vite at http://localhost:5173
 npm run dev                                      # sst dev (needs AWS)
 ```
 
-Before handing over, run `npm test`, `npm run typecheck` and `npm run build`. To see UI changes, run `npm run demo` and open `/?demo` in two tabs (one as the screen, one as a pad).
+Before handing over, run `npm run test:coverage`, `npm run typecheck` and `npm run build`. To see UI changes, run `npm run demo` and open `/?demo` in two tabs (one as the screen, one as a pad).
+
+## Branches, commits and PRs
+
+Tickets are GitHub issues (see `docs/inventory.md`). Use the issue number when there is one.
+
+| Type | Branch | Example |
+| --- | --- | --- |
+| Feature | `feature/<issue>-<kebab-description>` | `feature/3-deploy-button` |
+| Fix | `fix/<issue>-<kebab-description>` | `fix/12-steal-after-rebound` |
+| Docs / chore / CI | `docs/…`, `chore/…`, `ci/…` | `chore/claude-setup` |
+
+Without an issue, leave out the number (`fix/steal-after-rebound`). Branch names are lowercase kebab-case, in English.
+
+- **Commits:** Conventional Commits in English: `feat:`, `fix:`, `perf:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`. The subject line says what changes, in the imperative, in at most 72 characters. The body explains why when it isn't obvious, and ends with `Refs #<issue>` when there is one. If the commit type and the branch type disagree, the commit type wins.
+- **PR title:** the same form as the commit subject, `<type>: <short description>`. Add ` (#<issue>)` when there is an issue.
+- **PR description**, in English, with these sections:
+  - `## Summary`: what and why, in 2–3 sentences.
+  - `## Changes`: one bullet per meaningful change.
+  - `## Testing`: test:coverage, typecheck, build and any manual demo check, with results.
+  - `Closes #<issue>` when the PR finishes the issue.
+  - No AI attribution.
+- **One PR, one cohesive change.** Split unrelated work into separate PRs. Merge only when CI passes.
+
+## Testing and coverage
+
+- **When test-first applies** (adapted from `today`'s cycle: red, then green, then refactor):
+  - **Required** for `feat`, `fix`, `perf`, and for a `refactor` that changes behaviour. Write the test first, watch it fail, then make it pass.
+  - **Not applicable** for `docs`, `chore`, `ci`, `style`, `test`, and pure renames or moves.
+  - **Unsure:** say which treatment you chose and why in the PR description.
+- **Bugs:** reproduce first, with a test that fails before the fix and passes after (see "Prove, don't infer").
+- **Use the lowest level that gives confidence.** Rules and scoring are unit tests on `Game` with `demoTmdb`, `seeded` random and `sleep` that resolves at once. Tokens and topic grants are unit tests in `functions/src/__tests__/`. Check UI and real-time behaviour by hand in `npm run demo`.
+- **Deterministic tests only:** no real timers, no network, no `Math.random`. Inject everything through `Deps`.
+- **Assertions that mean something:** check the exact score, phase, timeline and `actor` after the command. Also check what must *not* happen: for example, no title or year in the snapshot before `reveal`, and no points for the wrong team. A test that would still pass with a wrong implementation is not a test.
+- **Edge cases as parameterised cases** (`it.each`) under one `describe`, not one test per input value.
+- **Test names describe the behaviour, in English** (`'a failed steal costs 2 and returns the turn to its owner'`). Existing Spanish names stay until those tests are touched.
+- **Never weaken, skip or delete a test to make a change pass.** If a test is wrong, say so and fix it as part of the change.
+- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (currently 75%; measured 2026-12-26 at 78.7% branches and 88.7% lines). It covers the pure logic: `game.ts`, `categories.ts`, `names.ts`, `token.ts` and `topics.ts`. CI fails below it.
+  - Raise the floor when coverage grows. Never lower it to get a change through.
+  - New pure logic goes into `coverage.include`.
 
 ## Architecture
 
@@ -69,11 +109,15 @@ Before handing over, run `npm test`, `npm run typecheck` and `npm run build`. To
 ## CI
 
 `.github/workflows/ci.yml` runs on every PR and every push to `main`, with three jobs, all required to merge into `main`:
-- `checks`: `npm ci`, test, typecheck and build
+- `checks`: `npm ci`, `test:coverage` (tests plus the coverage floor), typecheck and build
 - `attribution`: fails if a new commit has an AI author or attribution line
 - `secrets`: a gitleaks scan for committed secrets
 
-There is no automatic deploy yet.
+There is no automatic deploy yet (issue #3).
+
+## Inventory
+
+Every external resource and configuration source (GitHub, AWS, domains, TMDB, Claude, the reference repo `today`) is listed in `docs/inventory.md`. Keep it up to date when you add, rename or retire one.
 
 ## Brand
 

@@ -12,6 +12,7 @@
 		"demo": "npm run dev -w web",
 		"build": "npm run build -w web",
 		"test": "vitest run",
+		"test:coverage": "vitest run --coverage",
 		"typecheck": "tsc --noEmit -p web && tsc --noEmit -p functions",
 		"secrets:load": "npx sst secret load .secrets",
 		"secrets:load-dev": "npx sst secret load .secrets.dev --stage dev",
@@ -22,6 +23,7 @@
 		"remove": "SST_TELEMETRY_DISABLED=1 npx sst remove"
 	},
 	"devDependencies": {
+		"@vitest/coverage-v8": "^2.1.9",
 		"sst": "4.17.1",
 		"typescript": "^5.6.0",
 		"vitest": "^2.1.0"
